@@ -1,96 +1,60 @@
 # neomega-blocks
 
-`neomega-blocks` 用来描述、查找和转换 Minecraft 方块。不同版本可能使用不同的方块名、属性名和属性值；旧格式还可能只给出数字 ID 与附加值。这个库把这些输入转换到一套确定的国际版 Bedrock 方块集合，并提供向 Java 方块的输出转换。
+这个库用同一种表达描述方块。应用选择 Minecraft 版本和所需能力，生成对应的表，再把表传给 `blockconv`。两个目标版本可以在同一进程中分别使用。
 
-项目分为两个相互配合的部分：**运行时读取已经准备好的转换表；离线工具负责生成、修正和验证这些表。** `ir`、`storage` 和 `encode-decode` 提供通用逻辑；`presets` 提供选定版本的数据与规则；`third_party` 保存离线生成工具和来源声明。使用现成 preset 时只需调用 Go 接口。各包能力和 IRBlock 的 Tidy 约定见 [presets/README.md](presets/README.md)。
+[ir](ir) 定义方块名和带类型的属性，例如 `minecraft:nether_wart ["age"=3]`。外部文本先用 `IsValid` 检查语法，再用 `Tidy` 整理命名空间和属性顺序。对整理后的方块调用 `Hash` 会按带类型的 NBT 内容计算网络哈希。游戏默认属性来自所选版本的表。
 
-模型、几何和渲染资源由 [neomega-viewer-core](../neomega-viewer-core/README.md) 管理。
+## 从生成到查询
 
-转换中心由 PyMCTranslate 的最新完整 Java 与国际版 Bedrock 组成，当前分别为 Java 26.3 和 Bedrock 26.60。`presets/java/v1` 提供同一 Java 目标的完整单层状态、属性域、默认值与历史兼容映射。`v1` 表示预置数据格式的修订号。
+需要 Go 1.25.5、uv 和相邻的 neomega-nbt 模块。第一次生成时，uv 会按本仓库的锁文件准备 PyMCTranslate。下面的命令在 neomega-blocks 根目录执行。
 
-## 为什么要有一个转换中心
-
-如果让每个版本都直接转换到其他所有版本，转换关系会越来越多。这里先把输入归入当前 Bedrock 状态全集，再根据需要转出到当前 Java。PyMCTranslate 的 Universal 表示负责连接各版本的语义，复杂转换提前生成为表。
-
-```text
-其他版本的 Bedrock ─┐
-Java 方块 ─────────┼─→ Bedrock 26.60 全集 ⇄ Java 26.3
-旧 Schematic ID ───┘
-```
-
-两侧状态都由 PyMCTranslate specification 的属性域做笛卡尔积枚举，也就是取遍每个属性的所有组合。Java 单层状态去掉 `waterlogged`，含水由独立层表达。`block-converts/v1.JavaTargetVersion` 引用 `java/v1.JavaTargetVersion`；`BedrockTargetVersion` 公布 Bedrock 目标版本。
-
-历史 Java 完整状态直接经 PyMCTranslate 解释到 Java 目标，`java/v1.NormalizeSingleLayer` 提供这张兼容表的查询。多个版本共享同一输入时，采用最高版本的解释。转换不保证可逆，因为不同版本能表达的信息不同，部分转换还需要邻居或方块实体上下文。
-
-历史 `block_palette.json` 只用于 legacy data value 查询。data value 是旧物品 aux 使用的方块变体编号；索引保留历史状态，供调用方再转换到当前中心。最新状态的网络哈希仍由名称和带类型的状态计算，因此相同写法的状态与历史 palette 保持相同哈希。
-
-## 先统一怎样描述一个方块
-
-要连接不同来源，首先需要一种方便比较、修改和查看的表示。`ir.IRBlock` 是“方块名 + 状态”的文本中间表示，例如：
-
-```text
-minecraft:nether_wart ["age"=3]
-minecraft:jungle_fence_gate ["open"="true"]
-```
-
-`IRStates` 表示方括号里的属性。它支持字符串、`int32`，以及表示布尔值的 `int8(0/1)`。文本中的 `true` 与字符串 `"true"` 保留类型区别。IR 统一了表达形式，Java 和 Bedrock 的属性含义仍由转换规则处理。
-
-为了让调用者从文本逐步走到可转换的状态，库提供三种不同操作：
-
-| 操作 | 解决的问题 |
-| --- | --- |
-| `IsValid` | 检查文本语法，不能据此判断游戏是否存在这个方块 |
-| `Tidy` | 补默认命名空间、整理空白和属性顺序 |
-| `BedrockCanon` / `JavaCanon` | 按已知默认属性补缺项、删多余项，并尝试统一属性类型 |
-
-`Canon` 成功表示找到该名称的默认属性，不代表每个属性值都属于游戏允许的取值。需要确认目标方块确实存在时，应使用转换结果或目标表查询。`Tidy` 是宽松整理操作，无法整理的 states 可能回退为空；需要拒绝语法错误的输入时，先调用 `IsValid`。
-
-## 运行第一个例子
-
-模块路径为 `neomega-blocks`，要求 Go 1.25.5。在克隆后的本模块目录运行：
+要按哈希找回 Bedrock 方块，先生成一个目标版本的严格查询表，再运行读取它的程序。
 
 ```sh
-go run ./examples/convert
+(cd examples/hash-to-block && go generate && go run .)
 ```
 
-[`examples/convert/main.go`](examples/convert/main.go) 把缺少部分属性的 Java 栅栏门转为目标 Bedrock 方块，通过网络哈希找回它，最后转换一个旧 Schematic 数字方块。运行时只需要 Go，转换表已经嵌入模块。命令输出：
+示例输出 `minecraft:air [] true`。[示例源码](examples/hash-to-block/main.go) 同时给出生成命令、选择的版本、读取的文件，以及如何用 `NewHashToBlock` 打开它。要换成另一个版本或指定自己的输出目录，可以直接调用同一生成器。
 
-```text
-minecraft:jungle_fence_gate ["in_wall_bit"=false,"minecraft:cardinal_direction"="north","open_bit"=true]
-哈希反查一致：true
-minecraft:brown_concrete_powder []
+```sh
+tables=$(mktemp -d)
+uv run --locked python resourcegen/generate.py --topic hash-to-block --bedrock 1.21.50 --out "$tables"
+go run ./examples/hash-to-block -table "$tables/0_bedrock_blocks.bin"
 ```
 
-外部输入先调用 `Tidy()`，使名称和属性顺序符合哈希查询约定。`Tidy` 不会补游戏默认属性，缺参由转换入口内的 Canon 处理。具体约定见 [presets/README.md](presets/README.md)。
+要在两侧间转换，需要两个版本的默认属性和跨侧映射。[转换示例](examples/convert/main.go) 把 Java 栅栏门转为 Bedrock，通过哈希找回该方块，最后读取旧 Schematic 的数字 ID。生成器会准备这些查询共用的输入；[组装代码](examples/internal/exampletables/load.go) 展示了各构造函数之间的依赖。
 
-在工作区以外的项目使用本地源码时，需要同时取得 `neomega-blocks` 和 `neomega-nbt`；调用方的 `go.mod` 应 require `neomega-blocks v0.0.0`，并分别 replace 这两个模块到本地目录。`neomega-blocks` 自身已声明对 NBT 的依赖。
+```sh
+(cd examples/convert && go generate && go run .)
+```
 
-需要自己构造属性时，可以使用 `ir.NewIRBlockFromGo(name, props)`，其中 `props` 为 `map[string]any`。需要修改已有属性时，`block.States().Set(...)`、`Delete(...)`、`Update(...)` 会返回新的 states；将它与原名称组合后得到新方块。
+`go generate` 把文件写到示例自己的 `generated/` 目录，该目录由 Git 忽略。应用发布时可以自行选择从磁盘读取，或把所需文件嵌入可执行文件。
 
-## 根据输入选择入口
+## 按用途选择能力
 
-不同输入携带的信息不同，所以不必先把所有数据都转成字符串。preset 提供这些入口：
+| 要解决的问题 | 运行时使用的能力 | 负责编译数据的目录 |
+| --- | --- | --- |
+| 按本侧网络哈希查目标方块 | `NewHashToBlock` | [hash-to-block](resourcegen/hash-to-block) |
+| 补齐默认属性、清理多余属性 | `NewCanonBlock` | [canon](resourcegen/canon) |
+| 将同侧旧状态升级到目标版本 | Bedrock 用 `NewBlockUpdater`，复用目标全集和默认属性 | [block-updater](resourcegen/block-updater) |
+| 从 Java 向 Bedrock 转换，或从 Bedrock 转回 Java | `NewCrossEdition` | [cross-edition](resourcegen/cross-edition) |
+| 把水作为独立图层，按哈希查含水状态或取得目标干态 | `NewWaterloggedStates`，传入单层全集和历史映射 | [hash-to-block](resourcegen/hash-to-block) 和 [block-updater](resourcegen/block-updater) |
+| 查询方块有哪些属性、允许哪些值 | `NewSchema` | [java-schema](resourcegen/java-schema) |
+| 解释旧 Bedrock 物品 aux（变种编号） | `NewLegacyPalette` | [legacy-aux](resourcegen/legacy-aux) |
+| 解释旧 Schematic 的数字 ID 和 meta | `NewSchematicBedrock` 或 `NewSchematicJava` | [schematic](resourcegen/schematic) |
 
-| 已有数据或目标 | 入口 |
-| --- | --- |
-| Bedrock 方块名与状态 | `ConvertFromBedrock(IRBlock)` |
-| Java 方块名与状态 | `ConvertFromJava(IRBlock)` |
-| 旧 Schematic 数字 ID、meta → Bedrock | `ConvertFromSchematic(id, meta)` |
-| 旧 Schematic 数字 ID、meta → Java | `SchematicToJava(id, meta)`，直接使用 Java 表，避免经过 Bedrock 损失状态 |
-| 目标 Bedrock 方块转 Java | `ConvertToJava(IRBlock)` |
-| 已知网络哈希，取目标方块 | `BedrockHashToBlockStrict(hash)` |
-| 遍历目标集合中的网络哈希与方块 | `BedrockBlocks()`，返回只读迭代器，顺序不固定 |
-| 名称与 legacy data value，取哈希或方块 | `BedrockDataValueToHash(name, value)` / `BedrockDataValueToBlock(name, value)` |
-| 历史网络哈希反查名称与 data value | `BedrockHashToBlockData(hash)` |
+同侧升级先检查原状态是否已经属于目标全集，再查历史映射，最后补默认属性重试。这个顺序保留了旧属性的含义，例如旧石头的 `stone_type=granite`。跨侧转换可能丢失目标版本无法表达的属性，检查返回的布尔值可以判断是否找到了映射。每个能力的生成参数、输入和产物见[资源生成说明](resourcegen/README.md)。
 
-读取返回的 `bool` 判断是否找到转换或数据。`ConvertFrom*` 失败时返回 `minecraft:unknown []` 和 `false`；不要只检查返回的方块文本。`ConvertToJava` 面向 preset 的目标 Bedrock 表示，处理其他版本时可以先调用 `ConvertFromBedrock`。
+## 单独运行一个主题
 
-这些接口没有源版本参数。多个版本中相同文本的解释由生成表时的优先级决定；Java 默认属性按名称合并，高版本优先。因此，它是一套预先选定策略的兼容转换，不是可在运行时任选版本的翻译器。
+每个示例的 `main.go` 都写出了所用的生成命令。进入对应目录后执行 `go generate && go run .` 即可从原始输入开始验证该能力。
 
-## 其他入口与维护资料
+- [默认属性](examples/canon/main.go)给缺参的床补齐默认值。[同侧升级](examples/block-updater/main.go)展示为什么旧石头的花岗岩属性要在补默认值之前解释。
+- [含水方块](examples/waterlogged/main.go)对同一个台阶分别查询原始含水状态和目标干态。[属性域](examples/java-schema/main.go)读取台阶允许的类型及其默认值。
+- [旧物品 aux](examples/legacy-aux/main.go)直接读取历史调色板中的状态。[往返分析](examples/java-roundtrip/main.go)枚举 Java 状态，列出经过 Bedrock 后改变或丢失的属性。
 
-需要 Java 目标状态全集、属性默认值或旧状态的显示兼容映射时，使用 [`presets/java/v1`](presets/java/v1)。这些接口与方块转换 preset 的用途不同，状态全集、含水属性和兼容映射的约定见 [presets/README.md](presets/README.md)。
+## 致谢
 
-需要自定义紧凑查询表时，可以单独使用 `storage/blocks-name` 或 `storage/num_lookup`。公共 preset 不提供运行时注册接口。
+感谢 Amulet Team 提供 PyMCTranslate 的方块定义、默认属性和跨版本翻译规则。生成和分发这些转换数据时使用的 [NOTICE 和许可](resourcegen/pymc/NOTICE.md) 随对应生成流程保存。
 
-分层边界、转换顺序、资源来源与更新命令见 [AGENTS.md](AGENTS.md)。离线生成器的完整输入与产物关系见 [生成工具说明](third_party/gen_resource/README.md)，许可声明见 [NOTICE.md](third_party/pymctranslate-notices/NOTICE.md)。
+Required Notice: Copyright Amulet Team. (https://www.amuletmc.com/)
