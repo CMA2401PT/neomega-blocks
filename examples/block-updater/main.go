@@ -13,9 +13,9 @@ import (
 
 func main() {
 	tables := exampletables.Directory("generated")
-	target := exampletables.Must(blockconv.NewHashToBlock[uint32, ir.IRBlock](tables.Read("0_bedrock_blocks.bin")))
-	defaults := exampletables.Must(blockconv.NewCanonBlock[ir.IRBlock](tables.Read("1_bedrock_default_props.bin")))
-	updater := exampletables.Must(blockconv.NewBlockUpdater(tables.Read("2_bedrock_fan_in.bin"), target, defaults))
+	target := exampletables.Must(blockconv.NewHashToBlock[uint32, ir.IRBlock](tables.Read("bedrock_hash_to_block.bin")))
+	defaults := exampletables.Must(blockconv.NewCanonBlock[ir.IRBlock](tables.Read("bedrock_default_properties.json")))
+	updater := exampletables.Must(blockconv.NewBlockUpdater(tables.Read("bedrock_block_upgrades.bin"), target, defaults))
 	block, ok := updater.Convert(ir.IRBlock(`minecraft:stone ["stone_type"="granite"]`).Tidy())
 	fmt.Println(block, ok)
 }

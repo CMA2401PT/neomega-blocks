@@ -13,7 +13,7 @@ import (
 
 func main() {
 	tables := exampletables.Directory("generated")
-	defaults := exampletables.Must(blockconv.NewCanonBlock[ir.IRBlock](tables.Read("1_bedrock_default_props.bin")))
+	defaults := exampletables.Must(blockconv.NewCanonBlock[ir.IRBlock](tables.Read("bedrock_default_properties.json")))
 	block, ok := defaults.Convert("minecraft:bed []")
 	fmt.Println(block, ok)
 }

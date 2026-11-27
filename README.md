@@ -19,10 +19,12 @@
 ```sh
 tables=$(mktemp -d)
 uv run --locked python resourcegen/generate.py --topic hash-to-block --bedrock 1.21.50 --out "$tables"
-go run ./examples/hash-to-block -table "$tables/0_bedrock_blocks.bin"
+go run ./examples/hash-to-block -table "$tables/bedrock_hash_to_block.bin"
 ```
 
-要在两侧间转换，需要两个版本的默认属性和跨侧映射。[转换示例](examples/convert/main.go) 把 Java 栅栏门转为 Bedrock，通过哈希找回该方块，最后读取旧 Schematic 的数字 ID。生成器会准备这些查询共用的输入；[组装代码](examples/internal/exampletables/load.go) 展示了各构造函数之间的依赖。
+单向转换使用三份数据：源侧默认属性、源哈希到目标哈希的映射、目标哈希到方块的索引。把这三者交给 `NewBlockConverter`，得到的实例就只执行这个方向的转换。反方向用同一个构造函数和另一组数据。旧存档需要同侧升级时，先调用 `BlockUpdater.Convert`，再把升级结果交给方向转换器。
+
+[转换示例](examples/convert/main.go) 展示了这三项依赖如何装配，并用同一份 Bedrock 目标索引反查方块和解码旧原理图。
 
 ```sh
 (cd examples/convert && go generate && go run .)
@@ -37,7 +39,7 @@ go run ./examples/hash-to-block -table "$tables/0_bedrock_blocks.bin"
 | 按本侧网络哈希查目标方块 | `NewHashToBlock` | [hash-to-block](resourcegen/hash-to-block) |
 | 补齐默认属性、清理多余属性 | `NewCanonBlock` | [canon](resourcegen/canon) |
 | 将同侧旧状态升级到目标版本 | Bedrock 用 `NewBlockUpdater`，复用目标全集和默认属性 | [block-updater](resourcegen/block-updater) |
-| 从 Java 向 Bedrock 转换，或从 Bedrock 转回 Java | `NewCrossEdition` | [cross-edition](resourcegen/cross-edition) |
+| 从 Java 向 Bedrock 转换，或从 Bedrock 转回 Java | `NewBlockConverter` | [Java → Bedrock](resourcegen/java-to-bedrock)、[Bedrock → Java](resourcegen/bedrock-to-java) |
 | 把水作为独立图层，按哈希查含水状态或取得目标干态 | `NewWaterloggedStates`，传入单层全集和历史映射 | [hash-to-block](resourcegen/hash-to-block) 和 [block-updater](resourcegen/block-updater) |
 | 查询方块有哪些属性、允许哪些值 | `NewSchema` | [java-schema](resourcegen/java-schema) |
 | 解释旧 Bedrock 物品 aux（变种编号） | `NewLegacyPalette` | [legacy-aux](resourcegen/legacy-aux) |

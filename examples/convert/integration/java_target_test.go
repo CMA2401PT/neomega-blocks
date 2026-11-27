@@ -12,8 +12,8 @@ func TestBedrockJavaOutputsBelongToTarget(t *testing.T) {
 	for state := range waterlogged.NativeStates() {
 		native[state] = true
 	}
-	for _, source := range cross.Bedrock.All() {
-		output, ok := cross.ConvertToJava(source)
+	for _, source := range bedrockTarget.All() {
+		output, ok := bedrockToJava.Convert(source)
 		if !ok {
 			t.Fatalf("palette 状态无法转出 Java：%s", source)
 		}
@@ -28,26 +28,26 @@ func TestRenamedJavaInput(t *testing.T) {
 	for _, axis := range []string{"x", "y", "z"} {
 		legacy := ir.IRBlock(`minecraft:chain ["axis"="` + axis + `"]`)
 		current := ir.IRBlock(`minecraft:iron_chain ["axis"="` + axis + `"]`)
-		want, ok := cross.ConvertFromJava(legacy)
+		want, ok := javaToBedrock.Convert(legacy)
 		if !ok {
 			t.Fatal(legacy)
 		}
-		if got, ok := cross.ConvertFromJava(current); !ok || got != want {
+		if got, ok := javaToBedrock.Convert(current); !ok || got != want {
 			t.Fatalf("%s → %s (%v)，期望 %s", current, got, ok, want)
 		}
 	}
 }
 
 func TestRewrittenJavaInput(t *testing.T) {
-	// active 的两个含义必须通过生成表转入，避免 cross.JavaDefaults.Convert 删除旧属性后混为同一状态。
+	// active 的两个含义必须通过生成表转入，避免 javaDefaults.Convert 删除旧属性后混为同一状态。
 	for active, state := range map[string]string{"true": "awake", "false": "dormant"} {
 		legacy := ir.IRBlock(`minecraft:creaking_heart ["active"="` + active + `","axis"="y","natural"="true"]`)
 		current := ir.IRBlock(`minecraft:creaking_heart ["axis"="y","creaking_heart_state"="` + state + `","natural"="true"]`)
-		want, ok := cross.ConvertFromJava(legacy)
+		want, ok := javaToBedrock.Convert(legacy)
 		if !ok {
 			t.Fatal(legacy)
 		}
-		if got, ok := cross.ConvertFromJava(current); !ok || got != want {
+		if got, ok := javaToBedrock.Convert(current); !ok || got != want {
 			t.Fatalf("%s → %s (%v)，期望 %s", current, got, ok, want)
 		}
 	}
@@ -59,7 +59,7 @@ func TestLegacyBlockstateInput(t *testing.T) {
 		`minecraft:carpet ["color"="black"]`:                    `minecraft:black_carpet []`,
 		`minecraft:observer ["facing"="east","powered"="true"]`: `minecraft:observer ["minecraft:facing_direction"="east","powered_bit"=true]`,
 	} {
-		got, ok := cross.ConvertFromJava(source)
+		got, ok := javaToBedrock.Convert(source)
 		if !ok || got != want {
 			t.Fatalf("%s → %s (%v)，期望 %s", source, got, ok, want)
 		}

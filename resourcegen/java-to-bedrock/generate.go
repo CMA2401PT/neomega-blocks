@@ -1,4 +1,4 @@
-package crossedition
+package javatobedrock
 
 import (
 	"fmt"
@@ -38,7 +38,11 @@ func FromJava(path string, target *blockconv.HashToBlock[uint32, ir.IRBlock], bc
 				continue
 			}
 		}
-		outputHash := mapped[p.Source].Hash()
+		output := mapped[p.Source]
+		outputHash := output.Hash()
+		if state, found := target.ConvertStrict(outputHash); !found || state != output {
+			panic(fmt.Errorf("目标索引无法还原 Bedrock 状态 %s", output))
+		}
 		lookup.Set(p.Source.Hash(), outputHash)
 		if input == p.Source {
 			for alias := range wallSpellings(input) {

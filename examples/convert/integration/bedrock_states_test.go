@@ -10,7 +10,7 @@ import (
 func TestBedrockPaletteSharedHashes(t *testing.T) {
 	// 相同名称、状态与 NBT 类型应保留历史网络哈希；差异状态由正常转入规则解释。
 	target := map[ir.IRBlock]uint32{}
-	for hash, block := range cross.Bedrock.All() {
+	for hash, block := range bedrockTarget.All() {
 		target[block.Tidy()] = hash
 	}
 	shared := 0
@@ -77,7 +77,7 @@ func TestNetEaseAppearanceUsesVanillaState(t *testing.T) {
 			}
 		}
 	}
-	if cross.Bedrock.Has(ir.IRBlock("minecraft:micro_block []").Hash()) {
+	if bedrockTarget.Has(ir.IRBlock("minecraft:micro_block []").Hash()) {
 		t.Fatal("目标全集含有网易专有方块")
 	}
 }

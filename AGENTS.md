@@ -59,7 +59,7 @@ Bedrock 目标集合由 specification 的完整属性组合生成。严格哈希
 
 **接入新的输入形式**时，先将名称与属性构造成 IR，再传入已装配的转换实例。需要直接处理 NBT 操作流时，`IRBlock.DecodeToHL/DecodeToLL` 可以向 `neomega-nbt` 接收端输出；`NewIRBlockEncoder` 可以接收包含 `name` 和 `states` 的低层 NBT 操作，重建 IR。
 
-**修正某类方块的语义转换**时，参考 `resourcegen/cross-edition` 中的墙和悬挂告示牌规则。特殊规则在生成时写进映射，运行时只查表。测试应覆盖显式属性、缺参补默认值，以及确实可逆的状态往返。
+**修正某类方块的语义转换**时，参考 对应方向目录 `resourcegen/java-to-bedrock` 或 `resourcegen/bedrock-to-java` 中的墙和悬挂告示牌规则。特殊规则在生成时写进映射，运行时只查表。测试应覆盖显式属性、缺参补默认值，以及确实可逆的状态往返。
 
 **更新目标状态集合**时，升级 PyMCTranslate，指定应用的目标版本，再重新生成全部嵌入资源。两侧的默认属性、完整状态和映射必须使用同一目标。扩展旧 Schematic 输入则从 `resourcegen/schematic/schematic.json` 开始，并使用已有 Java 转入逻辑生成最终索引。
 

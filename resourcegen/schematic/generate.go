@@ -14,7 +14,7 @@ import (
 )
 
 // Generate 分别产生直达 Java 的状态表和转入 Bedrock 的数字索引。
-func Generate(schematicFile string, cross *blockconv.CrossEdition, java *blockconv.WaterloggedStates) ([]byte, []byte) {
+func Generate(schematicFile string, toBedrock *blockconv.BlockConverter, defaults *blockconv.CanonBlock[ir.IRBlock], java *blockconv.WaterloggedStates) ([]byte, []byte) {
 	bs, err := os.ReadFile(schematicFile)
 	if err != nil {
 		panic(err)
@@ -34,7 +34,7 @@ func Generate(schematicFile string, cross *blockconv.CrossEdition, java *blockco
 		}
 		blk = blk.Tidy()
 		// 源表包含 grass、sign 等历史名称，对齐转换中心的 Java 侧，避免经过 Bedrock。
-		canonical, ok := cross.JavaDefaults.Convert(blk)
+		canonical, ok := defaults.Convert(blk)
 		if !ok {
 			panic(fmt.Errorf("Java defaults missing: %s", blk))
 		}
@@ -43,7 +43,7 @@ func Generate(schematicFile string, cross *blockconv.CrossEdition, java *blockco
 			panic(fmt.Errorf("Java target missing: %s", canonical))
 		}
 		javaMapping[schematicIDStr] = string(target)
-		bedrockBlock, ok := cross.ConvertFromJava(blk)
+		bedrockBlock, ok := toBedrock.Convert(blk)
 		if !ok {
 			panic(fmt.Errorf("%v %v", schematicIDStr, javaStr))
 		}

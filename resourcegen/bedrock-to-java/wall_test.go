@@ -1,4 +1,4 @@
-package crossedition
+package bedrocktojava
 
 import (
 	"testing"

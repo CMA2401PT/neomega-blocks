@@ -12,7 +12,7 @@ import (
 
 func main() {
 	tables := exampletables.Directory("generated")
-	palette := exampletables.Must(blockconv.NewLegacyPalette(tables.Read("4_block_data.bin"), tables.Read("5_legacy_blocks.bin")))
+	palette := exampletables.Must(blockconv.NewLegacyPalette(tables.Read("bedrock_legacy_name_aux_to_hash.bin"), tables.Read("bedrock_legacy_palette_by_hash.bin")))
 	block, ok := palette.BedrockDataValueToBlock("air", 0)
 	fmt.Println(block, ok)
 }

@@ -30,7 +30,7 @@ func (d Directories) Write(name string, data []byte) {
 
 // BedrockTarget 打开本次构建生成的严格查询表，供升级、跨侧和旧结构转换共用。
 func (d Directories) BedrockTarget() *blockconv.HashToBlock[uint32, ir.IRBlock] {
-	return Must(blockconv.NewHashToBlock[uint32, ir.IRBlock](d.Read("0_bedrock_blocks.bin")))
+	return Must(blockconv.NewHashToBlock[uint32, ir.IRBlock](d.Read("bedrock_hash_to_block.bin")))
 }
 func (d Directories) Defaults(name string) *blockconv.CanonBlock[ir.IRBlock] {
 	return Must(blockconv.NewCanonBlock[ir.IRBlock](d.Read(name)))

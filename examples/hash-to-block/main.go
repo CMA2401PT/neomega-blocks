@@ -12,7 +12,7 @@ import (
 
 //go:generate uv run --locked --project ../.. python ../../resourcegen/generate.py --bedrock 1.21.50 --topic hash-to-block --out generated
 func main() {
-	file := flag.String("table", "generated/0_bedrock_blocks.bin", "严格哈希查询表")
+	file := flag.String("table", "generated/bedrock_hash_to_block.bin", "严格哈希查询表")
 	flag.Parse()
 	data, err := os.ReadFile(*file)
 	if err != nil {

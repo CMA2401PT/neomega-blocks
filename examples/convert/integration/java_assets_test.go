@@ -40,16 +40,16 @@ func TestJavaTargetAssets(t *testing.T) {
 	if err := json.Unmarshal(data, &states); err != nil {
 		t.Fatal(err)
 	}
-	palette := cross.Bedrock.All()
+	palette := bedrockTarget.All()
 	count := 0
 	names := map[string]bool{}
 	for _, block := range palette {
 		count++
-		source, ok := cross.Bedrock.ConvertStrict(block.Hash())
+		source, ok := bedrockTarget.ConvertStrict(block.Hash())
 		if !ok {
 			t.Fatalf("palette hash missing: %s", block)
 		}
-		java, ok := cross.ConvertToJava(source)
+		java, ok := bedrockToJava.Convert(source)
 		if !ok {
 			t.Fatalf("Java conversion missing: %s", source)
 		}

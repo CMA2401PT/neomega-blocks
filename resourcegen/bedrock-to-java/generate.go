@@ -1,4 +1,4 @@
-package crossedition
+package bedrocktojava
 
 import (
 	"fmt"
@@ -6,11 +6,11 @@ import (
 	"neomega-blocks/blockconv"
 	"neomega-blocks/ir"
 	"neomega-blocks/resourcegen/internal/candidates"
-	names "neomega-blocks/storage/blocks-name"
+	"neomega-blocks/storage/num_lookup"
 )
 
 // ToJava 将 Bedrock 状态编译为 Java 输出表，生成时核对目标属性和 Bedrock 全集的覆盖。
-func ToJava(path string, allowed, states []ir.IRBlock, bc *blockconv.CanonBlock[ir.IRBlock]) []byte {
+func ToJava(path string, allowed, states []ir.IRBlock, bc *blockconv.CanonBlock[ir.IRBlock], target *blockconv.HashToBlock[uint32, ir.IRBlock]) []byte {
 	valid := make(map[ir.IRBlock]bool, len(allowed))
 	for _, b := range allowed {
 		valid[b] = true
@@ -29,7 +29,7 @@ func ToJava(path string, allowed, states []ir.IRBlock, bc *blockconv.CanonBlock[
 		}
 		mapped[p.Source] = out
 	}
-	table := names.NewBlockNameStorage[uint16]()
+	table := num_lookup.NewTwoLayerNumMap[uint32, uint32]()
 	for _, p := range pairs {
 		input, ok := bc.Convert(p.Source)
 		if !ok {
@@ -38,10 +38,14 @@ func ToJava(path string, allowed, states []ir.IRBlock, bc *blockconv.CanonBlock[
 		if canonicalOutput, found := mapped[input]; found && input != p.Source && (!special[p.Source] || canonicalOutput == mapped[p.Source]) {
 			continue
 		}
-		table.SetWithSpecificHash(mapped[p.Source], names.BlockHash(p.Source.Hash()))
+		out := mapped[p.Source]
+		if state, found := target.ConvertStrict(out.Hash()); !found || state != out {
+			panic(fmt.Errorf("目标索引无法还原 Java 状态 %s", out))
+		}
+		table.Set(p.Source.Hash(), out.Hash())
 	}
 	for _, b := range states {
-		if !table.Has(names.BlockHash(b.Hash())) {
+		if _, found := table.Get(b.Hash()); !found {
 			panic(fmt.Errorf("缺少 Bedrock 转 Java 映射：%s", b))
 		}
 	}

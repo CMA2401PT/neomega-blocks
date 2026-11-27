@@ -17,7 +17,7 @@ def module(name: str, path: str):
     return result
 
 
-fan_out = module("cross", "cross-edition/export.py")
+fan_out = module("to_java", "bedrock-to-java/export.py")
 compat = module("compat", "block-updater/java.py")
 JAVA = (26, 3, 0)
 BEDROCK = (26, 60, 0)
@@ -108,10 +108,9 @@ class MappingGeneratorsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             with (
                 patch.object(states, "translations", FakeManager(translator)),
-                patch.object(fan_out, "translations", FakeManager(translator)),
             ):
                 fan_out.generate(
-                    java=(1, 0, 0), bedrock=(1, 0, 0), sources=[], work=Path(folder)
+                    java=(1, 0, 0), bedrock=(1, 0, 0), work=Path(folder)
                 )
             rows = (Path(folder) / "fan_out_java.mapping").read_text().splitlines()
             allowed = (

@@ -11,13 +11,15 @@ import (
 )
 
 var (
-	cross         *blockconv.CrossEdition
-	updater       *blockconv.BlockUpdater[uint32, ir.IRBlock]
-	schematic     *blockconv.SchematicBedrock
-	directJava    blockconv.SchematicJava
-	legacyPalette *blockconv.LegacyPalette
-	waterlogged   *blockconv.WaterloggedStates
-	schema        blockconv.Schema
+	javaToBedrock, bedrockToJava  *blockconv.BlockConverter
+	javaDefaults, bedrockDefaults *blockconv.CanonBlock[ir.IRBlock]
+	bedrockTarget                 *blockconv.HashToBlock[uint32, ir.IRBlock]
+	updater                       *blockconv.BlockUpdater[uint32, ir.IRBlock]
+	schematic                     *blockconv.SchematicBedrock
+	directJava                    blockconv.SchematicJava
+	legacyPalette                 *blockconv.LegacyPalette
+	waterlogged                   *blockconv.WaterloggedStates
+	schema                        blockconv.Schema
 )
 
 func TestMain(m *testing.M) {
@@ -38,11 +40,16 @@ func TestMain(m *testing.M) {
 		}
 	}
 	tables := exampletables.Directory(dir)
-	cross = tables.CrossEdition()
-	updater = exampletables.Must(blockconv.NewBlockUpdater(tables.Read("2_bedrock_fan_in.bin"), cross.Bedrock, cross.BedrockDefaults))
-	schematic = exampletables.Must(blockconv.NewSchematicBedrock(tables.Read("6_schematic_fan_in.bin"), cross.Bedrock))
-	directJava = exampletables.Must(blockconv.NewSchematicJava(tables.Read("7_schematic_to_java.json.gz")))
-	legacyPalette = exampletables.Must(blockconv.NewLegacyPalette(tables.Read("4_block_data.bin"), tables.Read("5_legacy_blocks.bin")))
+	bedrockTarget = exampletables.Must(blockconv.NewHashToBlock[uint32, ir.IRBlock](tables.Read("bedrock_hash_to_block.bin")))
+	javaTarget := exampletables.Must(blockconv.NewHashToBlock[uint32, ir.IRBlock](tables.Read("java_hash_to_block.bin")))
+	javaDefaults = exampletables.Must(blockconv.NewCanonBlock[ir.IRBlock](tables.Read("java_default_properties.json")))
+	bedrockDefaults = exampletables.Must(blockconv.NewCanonBlock[ir.IRBlock](tables.Read("bedrock_default_properties.json")))
+	javaToBedrock = exampletables.Must(blockconv.NewBlockConverter(tables.Read("java_hash_to_bedrock_hash.bin"), javaDefaults, bedrockTarget))
+	bedrockToJava = exampletables.Must(blockconv.NewBlockConverter(tables.Read("bedrock_hash_to_java_hash.bin"), bedrockDefaults, javaTarget))
+	updater = exampletables.Must(blockconv.NewBlockUpdater(tables.Read("bedrock_block_upgrades.bin"), bedrockTarget, bedrockDefaults))
+	schematic = exampletables.Must(blockconv.NewSchematicBedrock(tables.Read("schematic_id_meta_to_bedrock_hash.bin"), bedrockTarget))
+	directJava = exampletables.Must(blockconv.NewSchematicJava(tables.Read("schematic_id_meta_to_java_block.json.gz")))
+	legacyPalette = exampletables.Must(blockconv.NewLegacyPalette(tables.Read("bedrock_legacy_name_aux_to_hash.bin"), tables.Read("bedrock_legacy_palette_by_hash.bin")))
 	waterlogged = blockconv.NewWaterloggedStates(tables.Read("java_states.list"), tables.Read("java_compatibility.list"))
 	schema = blockconv.NewSchema(tables.Read("java_block_schema.list"))
 	code := m.Run()

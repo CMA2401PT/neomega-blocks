@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"maps"
+	"neomega-blocks/blockconv"
 	"os"
 	"slices"
 	"strings"
@@ -41,7 +42,7 @@ type propertySummary struct {
 	propertyStats
 }
 
-//go:generate uv run --locked --project ../.. python ../../resourcegen/generate.py --topic cross-edition --java 26.3 --bedrock 26.60 --work generated/work --out generated/tables
+//go:generate uv run --locked --project ../.. python ../../resourcegen/generate.py --topic java-to-bedrock --topic bedrock-to-java --java 26.3 --bedrock 26.60 --work generated/work --out generated/tables
 
 func main() {
 	byName := make(map[string]*blockStats)
@@ -54,7 +55,17 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
-	converter := exampletables.Directory(*dir).CrossEdition()
+	tables := exampletables.Directory(*dir)
+	javaDefaults := exampletables.Must(blockconv.NewCanonBlock[ir.IRBlock](tables.Read("java_default_properties.json")))
+	bedrockTarget := exampletables.Must(blockconv.NewHashToBlock[uint32, ir.IRBlock](tables.Read("bedrock_hash_to_block.bin")))
+	javaToBedrock := exampletables.Must(blockconv.NewBlockConverter(
+		tables.Read("java_hash_to_bedrock_hash.bin"), javaDefaults, bedrockTarget,
+	))
+	bedrockDefaults := exampletables.Must(blockconv.NewCanonBlock[ir.IRBlock](tables.Read("bedrock_default_properties.json")))
+	javaTarget := exampletables.Must(blockconv.NewHashToBlock[uint32, ir.IRBlock](tables.Read("java_hash_to_block.bin")))
+	bedrockToJava := exampletables.Must(blockconv.NewBlockConverter(
+		tables.Read("bedrock_hash_to_java_hash.bin"), bedrockDefaults, javaTarget,
+	))
 	for _, input := range blockconverts.ReadStates(*statesPath) {
 		input = input.Tidy()
 		if _, exists := input.States().Get("waterlogged"); exists {
@@ -72,7 +83,7 @@ func main() {
 		}
 		total++
 		b.total++
-		bedrock, ok := converter.ConvertFromJava(input)
+		bedrock, ok := javaToBedrock.Convert(input)
 		if !ok {
 			b.bad++
 			bad++
@@ -80,7 +91,7 @@ func main() {
 			fromFailed++
 			continue
 		}
-		output, ok := converter.ConvertToJava(bedrock)
+		output, ok := bedrockToJava.Convert(bedrock)
 		if !ok {
 			b.bad++
 			bad++
@@ -138,7 +149,7 @@ func main() {
 
 	fmt.Println("# Java → Bedrock → Java 往返差异报告")
 	fmt.Println()
-	fmt.Println("本报告枚举转换中心的 hub_java_states.list，依次调用 ConvertFromJava 和 ConvertToJava，将原状态和返回状态分别 Tidy 后比较。它反映当前转换链的信息损失或不一致，不能单独证明 Bedrock 本身无法表达，也不能保证所有差异都能由 fixer 恢复。")
+	fmt.Println("本报告枚举转换中心的 hub_java_states.list，分别使用 Java 到 Bedrock 和 Bedrock 到 Java 两个转换器，将原状态和返回状态分别 Tidy 后比较。它反映当前转换链的信息损失或不一致，不能单独证明 Bedrock 本身无法表达，也不能保证所有差异都能由 fixer 恢复。")
 	fmt.Println()
 	fmt.Printf("输入：%s，转换表目录：%s。\n", *statesPath, *dir)
 	fmt.Println()

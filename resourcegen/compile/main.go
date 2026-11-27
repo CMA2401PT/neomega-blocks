@@ -7,10 +7,11 @@ import (
 
 	"neomega-blocks/resourcegen"
 
+	toJava "neomega-blocks/resourcegen/bedrock-to-java"
 	update "neomega-blocks/resourcegen/block-updater"
 	"neomega-blocks/resourcegen/canon"
-	cross "neomega-blocks/resourcegen/cross-edition"
 	hash "neomega-blocks/resourcegen/hash-to-block"
+	fromJava "neomega-blocks/resourcegen/java-to-bedrock"
 	legacy "neomega-blocks/resourcegen/legacy-aux"
 	"neomega-blocks/resourcegen/schematic"
 )
@@ -27,11 +28,13 @@ func main() {
 		case "java-hashes":
 			hash.CompileJava(dirs)
 		case "bedrock-defaults":
-			canon.Compile(dirs, "bedrock_defaults.json", "1_bedrock_default_props.bin")
+			canon.Compile(dirs, "bedrock_defaults.json", "bedrock_default_properties.json")
 		case "java-defaults":
-			canon.Compile(dirs, "java_defaults.json", "2_2_java_default_props.bin")
-		case "cross-edition":
-			cross.Compile(dirs)
+			canon.Compile(dirs, "java_defaults.json", "java_default_properties.json")
+		case "java-to-bedrock":
+			fromJava.Compile(dirs)
+		case "bedrock-to-java":
+			toJava.Compile(dirs)
 		case "block-updater":
 			update.CompileBedrock(dirs)
 		case "legacy-aux":

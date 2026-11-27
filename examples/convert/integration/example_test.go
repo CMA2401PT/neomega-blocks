@@ -11,14 +11,14 @@ func Example_crossEdition() {
 	var input ir.IRBlock = ir.IRBlock(`minecraft:jungle_fence_gate ["open"="true"]`).Tidy()
 	var bedrock ir.IRBlock
 	var ok bool
-	bedrock, ok = cross.ConvertFromJava(input)
+	bedrock, ok = javaToBedrock.Convert(input)
 	if !ok {
 		panic("找不到 Java 方块的转换")
 	}
 	fmt.Println(bedrock)
 	// 2. 结果已整理；哈希反查是目标集合身份查询，不是恢复原始 Java 输入。
 	var restored ir.IRBlock
-	restored, ok = cross.Bedrock.ConvertStrict(bedrock.Hash())
+	restored, ok = bedrockTarget.ConvertStrict(bedrock.Hash())
 	fmt.Println(restored == bedrock, ok)
 	// Output:
 	// minecraft:jungle_fence_gate ["in_wall_bit"=false,"minecraft:cardinal_direction"="north","open_bit"=true]
