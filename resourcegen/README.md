@@ -37,4 +37,4 @@ uv run --locked python resourcegen/generate.py --topic java-to-bedrock --topic b
 go run ./examples/java-roundtrip -states "$work/hub_java_states.list" -tables "$tables"
 ```
 
-发布程序的资源选择与交付见[工作区生成入口](../../cmd/generate-resources/README.md)。PyMCTranslate 的来源和许可随[共用的提取代码](pymc/NOTICE.md)保存。
+各应用在自己的 `resources/versions.json` 中选择版本，并在应用目录运行 `go generate ./resources` 重新生成发布资源。PyMCTranslate 的来源和许可随[共用的提取代码](pymc/NOTICE.md)保存。
