@@ -18,7 +18,7 @@ func Example_crossEdition() {
 	fmt.Println(bedrock)
 	// 2. 结果已整理；哈希反查是目标集合身份查询，不是恢复原始 Java 输入。
 	var restored ir.IRBlock
-	restored, ok = bedrockTarget.ConvertStrict(bedrock.Hash())
+	restored, ok = bedrockTarget[bedrock.Hash()]
 	fmt.Println(restored == bedrock, ok)
 	// Output:
 	// minecraft:jungle_fence_gate ["in_wall_bit"=false,"minecraft:cardinal_direction"="north","open_bit"=true]

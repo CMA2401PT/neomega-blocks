@@ -22,6 +22,6 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	block, ok := target.ConvertStrict(ir.IRBlock("minecraft:air []").Hash())
+	block, ok := target[ir.IRBlock("minecraft:air []").Hash()]
 	fmt.Println(block, ok)
 }

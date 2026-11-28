@@ -40,12 +40,11 @@ func TestJavaTargetAssets(t *testing.T) {
 	if err := json.Unmarshal(data, &states); err != nil {
 		t.Fatal(err)
 	}
-	palette := bedrockTarget.All()
 	count := 0
 	names := map[string]bool{}
-	for _, block := range palette {
+	for _, block := range bedrockTarget {
 		count++
-		source, ok := bedrockTarget.ConvertStrict(block.Hash())
+		source, ok := bedrockTarget[block.Hash()]
 		if !ok {
 			t.Fatalf("palette hash missing: %s", block)
 		}

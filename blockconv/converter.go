@@ -8,12 +8,12 @@ import (
 // BlockConverter 将源方块转换为目标方块。方向和版本由传入的映射、源默认属性和目标索引决定。
 type BlockConverter struct {
 	sourceDefaults *CanonBlock[ir.IRBlock]
-	target         *HashToBlock[uint32, ir.IRBlock]
+	target         map[uint32]ir.IRBlock
 	hashes         map[uint32]uint32
 }
 
 // NewBlockConverter 打开一个方向的哈希映射，复用已经构造好的源属性和目标索引。
-func NewBlockConverter(data []byte, sourceDefaults *CanonBlock[ir.IRBlock], target *HashToBlock[uint32, ir.IRBlock]) (*BlockConverter, error) {
+func NewBlockConverter(data []byte, sourceDefaults *CanonBlock[ir.IRBlock], target map[uint32]ir.IRBlock) (*BlockConverter, error) {
 	hashes, err := loadNumericMapping[uint32](data)
 	if err != nil {
 		return nil, err
@@ -35,7 +35,7 @@ func (c *BlockConverter) Convert(source ir.IRBlock) (ir.IRBlock, bool) {
 			return "", false
 		}
 	}
-	block, found := c.target.ConvertStrict(hash)
+	block, found := c.target[hash]
 	if !found {
 		panic(fmt.Errorf("源方块 %s 映射到目标索引中缺失的哈希 %d", source, hash))
 	}

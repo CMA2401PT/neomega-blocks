@@ -1,7 +1,7 @@
 package blockconv_test
 
 import (
-	"slices"
+	"maps"
 	"testing"
 
 	"neomega-blocks/blockconv"
@@ -64,24 +64,20 @@ func TestExpandedHashAliases(t *testing.T) {
 		t.Fatal(err)
 	}
 	clear(data)
-	var keys []uint32
-	for key, state := range target.All() {
-		keys = append(keys, key)
-		if state != block || !target.Has(key) {
-			t.Fatal(key, state)
-		}
+	want := map[uint32]ir.IRBlock{7: block, 42: block}
+	if !maps.Equal(target, want) {
+		t.Fatalf("展开后的哈希表为 %v，期望 %v", target, want)
+	}
+	for key := range want {
 		name, value, ok := history.BedrockHashToBlockData(key)
 		if name != "minecraft:stone" || value != 3 || !ok {
 			t.Fatal(key, name, value, ok)
 		}
 	}
-	if !slices.Equal(keys, []uint32{7, 42}) {
-		t.Fatal(keys)
-	}
 	if got, ok := history.BedrockDataValueToBlock("stone", 3); !ok || got != block {
 		t.Fatal(got, ok)
 	}
-	if got, ok := target.ConvertStrict(block.Hash()); ok || got != "" {
+	if got, ok := target[block.Hash()]; ok || got != "" {
 		t.Fatal(got, ok)
 	}
 }

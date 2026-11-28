@@ -13,7 +13,7 @@ import (
 var (
 	javaToBedrock, bedrockToJava  *blockconv.BlockConverter
 	javaDefaults, bedrockDefaults *blockconv.CanonBlock[ir.IRBlock]
-	bedrockTarget                 *blockconv.HashToBlock[uint32, ir.IRBlock]
+	bedrockTarget                 map[uint32]ir.IRBlock
 	updater                       *blockconv.BlockUpdater[uint32, ir.IRBlock]
 	schematic                     *blockconv.SchematicBedrock
 	directJava                    blockconv.SchematicJava

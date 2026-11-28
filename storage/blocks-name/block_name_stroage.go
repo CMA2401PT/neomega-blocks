@@ -8,12 +8,6 @@ import (
 	"neomega-blocks/storage/num_lookup"
 )
 
-type DumpableLookup[EP ~uint8 | ~uint16 | ~uint32] interface {
-	compact_radix.EdgeLookup[EP]
-	Dump() []uint8
-	Load(data []uint8)
-}
-
 type RebuildIdx uint32
 type BlockHash uint32
 

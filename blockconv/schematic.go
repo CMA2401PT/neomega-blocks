@@ -52,11 +52,11 @@ func (s SchematicJava) SchematicToJava(id, meta uint16) (ir.IRBlock, bool) {
 
 // SchematicBedrock 通过目标全集解释旧编号对应的 Bedrock 哈希。
 type SchematicBedrock struct {
-	target *HashToBlock[uint32, ir.IRBlock]
+	target map[uint32]ir.IRBlock
 	index  map[uint32]uint32
 }
 
-func NewSchematicBedrock(data []byte, target *HashToBlock[uint32, ir.IRBlock]) (*SchematicBedrock, error) {
+func NewSchematicBedrock(data []byte, target map[uint32]ir.IRBlock) (*SchematicBedrock, error) {
 	index, err := loadNumericMapping[uint32](data)
 	if err != nil {
 		return nil, err
@@ -68,7 +68,7 @@ func (c *SchematicBedrock) ConvertFromSchematic(schematicID, schematicMeta uint1
 	if !ok {
 		return "minecraft:unknown []", false
 	}
-	outBlock, ok := c.target.ConvertStrict(outHash)
+	outBlock, ok := c.target[outHash]
 	if ok {
 		return outBlock, true
 	}

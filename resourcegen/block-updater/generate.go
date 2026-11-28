@@ -10,16 +10,19 @@ import (
 )
 
 // Generate 编译默认属性表无法单独解释的旧状态，使同侧升级可以先查原始输入。
-func Generate(path string, target *blockconv.HashToBlock[uint32, ir.IRBlock], defaults *blockconv.CanonBlock[ir.IRBlock]) []byte {
+func Generate(path string, target map[uint32]ir.IRBlock, defaults *blockconv.CanonBlock[ir.IRBlock]) []byte {
 	history := num_lookup.NewTwoLayerNumMap[uint32, uint32]()
 	for _, pair := range candidates.Read(path) {
 		output, ok := defaults.Convert(candidates.FixOutput(pair.Target))
-		if !ok || !target.Has(output.Hash()) {
+		if ok {
+			_, ok = target[output.Hash()]
+		}
+		if !ok {
 			panic(fmt.Errorf("历史状态 %s 的转换结果不在 Bedrock 全集内：%s", pair.Source, pair.Target))
 		}
 		canonical, _ := defaults.Convert(pair.Source)
 		removed := pair.Source.States().FuzzyCompare(canonical.States()).Extra > 0
-		if target.Has(canonical.Hash()) && (!removed || canonical == output) {
+		if _, found := target[canonical.Hash()]; found && (!removed || canonical == output) {
 			continue
 		}
 		// 同名且属性键完全相同的输入保留自己的属性值。

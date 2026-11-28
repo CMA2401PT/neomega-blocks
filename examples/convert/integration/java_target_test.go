@@ -12,7 +12,7 @@ func TestBedrockJavaOutputsBelongToTarget(t *testing.T) {
 	for state := range waterlogged.NativeStates() {
 		native[state] = true
 	}
-	for _, source := range bedrockTarget.All() {
+	for _, source := range bedrockTarget {
 		output, ok := bedrockToJava.Convert(source)
 		if !ok {
 			t.Fatalf("palette 状态无法转出 Java：%s", source)

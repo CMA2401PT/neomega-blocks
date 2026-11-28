@@ -10,7 +10,7 @@ import (
 )
 
 // ToJava 将 Bedrock 状态编译为 Java 输出表，生成时核对目标属性和 Bedrock 全集的覆盖。
-func ToJava(path string, allowed, states []ir.IRBlock, bc *blockconv.CanonBlock[ir.IRBlock], target *blockconv.HashToBlock[uint32, ir.IRBlock]) []byte {
+func ToJava(path string, allowed, states []ir.IRBlock, bc *blockconv.CanonBlock[ir.IRBlock], target map[uint32]ir.IRBlock) []byte {
 	valid := make(map[ir.IRBlock]bool, len(allowed))
 	for _, b := range allowed {
 		valid[b] = true
@@ -39,7 +39,7 @@ func ToJava(path string, allowed, states []ir.IRBlock, bc *blockconv.CanonBlock[
 			continue
 		}
 		out := mapped[p.Source]
-		if state, found := target.ConvertStrict(out.Hash()); !found || state != out {
+		if state, found := target[out.Hash()]; !found || state != out {
 			panic(fmt.Errorf("目标索引无法还原 Java 状态 %s", out))
 		}
 		table.Set(p.Source.Hash(), out.Hash())

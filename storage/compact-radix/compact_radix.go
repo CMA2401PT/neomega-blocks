@@ -16,14 +16,9 @@ type CompactRadix[EP, NP ~uint8 | ~uint16 | ~uint32, Lookup EdgeLookup[EP]] stru
 	// debugMap map[NP][]uint8
 }
 
-type CommonCompactRadix[EP, NP ~uint8 | ~uint16 | ~uint32] struct {
-	CompactRadix[EP, NP, *ByteEdgeLookup[EP]]
-}
-
-func NewCommonCompactRadix[EP, NP ~uint8 | ~uint16 | ~uint32]() *CommonCompactRadix[EP, NP] {
-	r := &CommonCompactRadix[EP, NP]{}
-	r.Lookup = NewByteEdgeLookup[EP]()
-	return r
+// NewCommonCompactRadix 创建一棵独立保存边标签的紧凑前缀树。
+func NewCommonCompactRadix[EP, NP ~uint8 | ~uint16 | ~uint32]() *CompactRadix[EP, NP, *ByteEdgeLookup[EP]] {
+	return NewCompactRadixWithLookup[EP, NP](NewByteEdgeLookup[EP]())
 }
 
 func NewCompactRadixWithLookup[EP, NP ~uint8 | ~uint16 | ~uint32, Lookup EdgeLookup[EP]](lookup Lookup) *CompactRadix[EP, NP, Lookup] {

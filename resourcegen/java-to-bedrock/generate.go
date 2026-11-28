@@ -10,7 +10,7 @@ import (
 )
 
 // FromJava 将历史和目标 Java 写法编译为 Bedrock 哈希映射，包含墙和告示牌的属性转换。
-func FromJava(path string, target *blockconv.HashToBlock[uint32, ir.IRBlock], bc, jc *blockconv.CanonBlock[ir.IRBlock]) []byte {
+func FromJava(path string, target map[uint32]ir.IRBlock, bc, jc *blockconv.CanonBlock[ir.IRBlock]) []byte {
 	pairs := candidates.Read(path)
 	mapped := make(map[ir.IRBlock]ir.IRBlock, len(pairs))
 	special := map[ir.IRBlock]bool{}
@@ -19,7 +19,10 @@ func FromJava(path string, target *blockconv.HashToBlock[uint32, ir.IRBlock], bc
 		special[p.Source] = ok
 		if !ok {
 			output, ok = bc.Convert(candidates.FixOutput(p.Target))
-			if !ok || !target.Has(output.Hash()) {
+			if ok {
+				_, ok = target[output.Hash()]
+			}
+			if !ok {
 				panic(fmt.Errorf("目标 Bedrock 全集中找不到 %s 的转换结果 %s", p.Source, output))
 			}
 		}
@@ -40,7 +43,7 @@ func FromJava(path string, target *blockconv.HashToBlock[uint32, ir.IRBlock], bc
 		}
 		output := mapped[p.Source]
 		outputHash := output.Hash()
-		if state, found := target.ConvertStrict(outputHash); !found || state != output {
+		if state, found := target[outputHash]; !found || state != output {
 			panic(fmt.Errorf("目标索引无法还原 Bedrock 状态 %s", output))
 		}
 		lookup.Set(p.Source.Hash(), outputHash)

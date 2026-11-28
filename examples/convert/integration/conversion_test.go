@@ -7,21 +7,21 @@ import (
 )
 
 func TestBedrockHashGet(t *testing.T) {
-	blk, _ := bedrockTarget.ConvertStrict(3690217760)
+	blk, _ := bedrockTarget[3690217760]
 	if blk != "minecraft:air []" {
 		t.FailNow()
 	}
 	var ok bool
-	_, ok = bedrockTarget.ConvertStrict(23768)
+	_, ok = bedrockTarget[23768]
 	if ok {
 		t.FailNow()
 	}
-	blk, _ = bedrockTarget.ConvertStrict(4107799631)
+	blk, _ = bedrockTarget[4107799631]
 	if blk != `minecraft:bed ["direction"=3,"head_piece_bit"=false,"occupied_bit"=true]` {
 		t.FailNow()
 	}
 
-	blk, ok = bedrockTarget.ConvertStrict(ir.IRBlock(`minecraft:nether_wart ["age"=3]`).Hash())
+	blk, ok = bedrockTarget[ir.IRBlock(`minecraft:nether_wart ["age"=3]`).Hash()]
 	if blk != `minecraft:nether_wart ["age"=3]` {
 		t.FailNow()
 	}
@@ -164,7 +164,7 @@ func TestConvertBedrockToTarget(t *testing.T) {
 
 func TestConvertFromBedrockTargetStates(t *testing.T) {
 	// 目标状态必须优先直接命中，不能被兼容旧输入的映射覆盖。
-	for _, block := range bedrockTarget.All() {
+	for _, block := range bedrockTarget {
 		got, ok := updater.Convert(block)
 		if !ok || got != block {
 			t.Fatalf("updater.Convert(%v) = (%v, %v), want (%v, true)", block, got, ok, block)

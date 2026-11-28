@@ -37,7 +37,7 @@ func main() {
 	// 这是目标集合内的身份查询，不是把 Bedrock 还原成原始 Java 输入。
 	var hash uint32 = bedrock.Hash()
 	var restored ir.IRBlock
-	restored, found = bedrockTarget.ConvertStrict(hash)
+	restored, found = bedrockTarget[hash]
 	if !found {
 		panic("找不到目标方块的网络哈希")
 	}
