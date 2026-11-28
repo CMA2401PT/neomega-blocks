@@ -7,9 +7,14 @@ import (
 	"strings"
 )
 
+type legacyBlock struct {
+	block ir.IRBlock
+	aux   uint16
+}
+
 // LegacyPalette 单独解释历史物品变体，保留当时的状态与网络哈希。
 type LegacyPalette struct {
-	blocks *blocks_name.BlockNameStorage[uint16]
+	blocks map[uint32]legacyBlock
 	byName map[string][]uint32
 }
 
@@ -18,16 +23,21 @@ func NewLegacyPalette(names, blocks []byte) (*LegacyPalette, error) {
 	if err != nil {
 		return nil, err
 	}
-	storage, err := decodeIndex(func() *blocks_name.BlockNameStorage[uint16] { return blocks_name.LoadBlockNameStorage[uint16](blocks) })
+	byHash, err := decodeIndex(func() map[uint32]legacyBlock {
+		return blocks_name.LoadBlockMap[uint16, uint32](blocks, func(block ir.IRBlock, aux uint16) legacyBlock {
+			return legacyBlock{block: block, aux: aux}
+		})
+	})
 	if err != nil {
 		return nil, err
 	}
-	return &LegacyPalette{storage, byName}, nil
+	return &LegacyPalette{blocks: byHash, byName: byName}, nil
 }
 
 // BedrockHashToBlockData 查询历史 palette 中的名称与 data value。
 func (t *LegacyPalette) BedrockHashToBlockData(hash uint32) (string, uint16, bool) {
-	return t.blocks.GetExtraValue(blocks_name.BlockHash(hash))
+	entry, ok := t.blocks[hash]
+	return entry.block.NameWithNameSpace(), entry.aux, ok
 }
 
 // BedrockDataValueToHash 将 legacy data value 映射到 hash。
@@ -62,12 +72,10 @@ func (t *LegacyPalette) BedrockDataValueToBlock(name string, value uint32) (bloc
 	if name == "unknown" || name == "minecraft:unknown" {
 		return ir.IRBlock("minecraft:unknown []"), true
 	}
-	if !strings.Contains(name, ":") {
-		name = "minecraft:" + name
-	}
 	hash, ok := t.BedrockDataValueToHash(name, value)
 	if !ok {
 		return ir.IRBlock("minecraft:unknown []"), false
 	}
-	return t.blocks.Get(blocks_name.BlockHash(hash))
+	entry, ok := t.blocks[hash]
+	return entry.block, ok
 }

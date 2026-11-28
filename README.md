@@ -22,6 +22,8 @@ uv run --locked python resourcegen/generate.py --topic hash-to-block --bedrock 1
 go run ./examples/hash-to-block -table "$tables/bedrock_hash_to_block.bin"
 ```
 
+磁盘上的方块表共享重复的名称和属性片段。打开表时，库把每个哈希对应的完整方块展开到 Go map。后续反查直接返回其中的字符串，应用可以让多个转换器共用同一个目标表实例。
+
 单向转换使用三份数据：源侧默认属性、源哈希到目标哈希的映射、目标哈希到方块的索引。把这三者交给 `NewBlockConverter`，得到的实例就只执行这个方向的转换。反方向用同一个构造函数和另一组数据。旧存档需要同侧升级时，先调用 `BlockUpdater.Convert`，再把升级结果交给方向转换器。
 
 [转换示例](examples/convert/main.go) 展示了这三项依赖如何装配，并用同一份 Bedrock 目标索引反查方块和解码旧原理图。

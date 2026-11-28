@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"neomega-blocks/ir"
-	"neomega-blocks/storage/num_lookup"
 	"strconv"
 	"strings"
 )
@@ -54,22 +53,18 @@ func (s SchematicJava) SchematicToJava(id, meta uint16) (ir.IRBlock, bool) {
 // SchematicBedrock 通过目标全集解释旧编号对应的 Bedrock 哈希。
 type SchematicBedrock struct {
 	target *HashToBlock[uint32, ir.IRBlock]
-	index  num_lookup.TwoLayerNumMap[uint32, uint32]
+	index  map[uint32]uint32
 }
 
 func NewSchematicBedrock(data []byte, target *HashToBlock[uint32, ir.IRBlock]) (*SchematicBedrock, error) {
-	index, err := decodeIndex(func() num_lookup.TwoLayerNumMap[uint32, uint32] {
-		return num_lookup.LoadTwoLayerNumMap[uint32, uint32](data)
-	})
+	index, err := loadNumericMapping[uint32](data)
 	if err != nil {
 		return nil, err
 	}
 	return &SchematicBedrock{target, index}, nil
 }
 func (c *SchematicBedrock) ConvertFromSchematic(schematicID, schematicMeta uint16) (ir.IRBlock, bool) {
-
-	schematicHash := uint32(schematicID)<<16 | uint32(schematicMeta)
-	outHash, ok := c.index.Get(schematicHash)
+	outHash, ok := c.index[schematicKey(schematicID, schematicMeta)]
 	if !ok {
 		return "minecraft:unknown []", false
 	}

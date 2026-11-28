@@ -2,6 +2,7 @@ package compact_radix
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unsafe"
 )
@@ -305,15 +306,25 @@ func (r *CompactRadix[EP, NP, Lookup]) SetByIdx(nodeIdx NP, value NP) {
 func (r *CompactRadix[EP, NP, Lookup]) GetByIdx(nodeIdx NP) NP {
 	return r.nodes[nodeIdx].parentOrValue
 }
+
+// Rebuild 返回叶子节点对应的完整键。
 func (r *CompactRadix[EP, NP, Lookup]) Rebuild(nodeIdx NP) []uint8 {
-	// 从 nodeIdx 重新构建整个key(path)
-	out := make([]uint8, 0)
+	return r.AppendKey([]byte{}, nodeIdx)
+}
+
+// AppendKey 将叶子的完整键追加到 dst，批量还原时可以复用同一块空间。
+func (r *CompactRadix[EP, NP, Lookup]) AppendKey(dst []byte, nodeIdx NP) []byte {
+	start := len(dst)
 	n := r.nodes[nodeIdx]
 	parentIdx := n.parentChildXOR ^ (^NP(0))
-	for {
+	// 读取文件中的父索引时，同一路径最多访问每个节点一次。
+	for depth := 0; ; depth++ {
+		if depth == len(r.nodes) {
+			panic("invalid compact radix: parent cycle")
+		}
 		slice := r.edgeGetSlice(n.start, n.end)
 		for i := range slice {
-			out = append(out, slice[len(slice)-i-1])
+			dst = append(dst, slice[len(slice)-i-1])
 		}
 		if parentIdx == ^NP(0) {
 			break
@@ -321,13 +332,9 @@ func (r *CompactRadix[EP, NP, Lookup]) Rebuild(nodeIdx NP) []uint8 {
 		n = r.nodes[parentIdx]
 		parentIdx = n.parentOrValue
 	}
-	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
-		out[i], out[j] = out[j], out[i]
-	}
-	// if expect, ok := r.debugMap[nodeIdx]; ok && !bytes.Equal(expect, out) {
-	// 	panic("rebuild error")
-	// }
-	return out
+	// 沿父链读到的顺序相反，只翻转本次追加的字节，保留调用方给的前缀。
+	slices.Reverse(dst[start:])
+	return dst
 }
 
 func (r CompactRadix[EP, NP, Lookup]) Iter(yield func([]uint8, NP) bool) {

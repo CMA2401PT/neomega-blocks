@@ -2,7 +2,6 @@ package blockconv
 
 import (
 	"iter"
-	"maps"
 	"slices"
 	"strings"
 
@@ -20,12 +19,10 @@ type WaterloggedStates struct {
 // NewWaterloggedStates 接收单层状态清单和历史状态映射，建立含水与干态的查询索引。
 func NewWaterloggedStates(full, compatibility []byte) *WaterloggedStates {
 	s := &WaterloggedStates{byHash: make(map[uint32]ir.IRBlock), targets: make(map[uint32]ir.IRBlock)}
-	nativeHashes := make(map[uint32]ir.IRBlock)
 	for line := range strings.Lines(string(full)) {
 		b := ir.IRBlock(strings.TrimSpace(line)).Tidy()
 		s.full = append(s.full, b)
 		s.targets[b.Hash()] = b
-		indexWaterloggedVariants(nativeHashes, b)
 	}
 	for line := range strings.Lines(string(compatibility)) {
 		a, b, _ := strings.Cut(strings.TrimSpace(line), "#")
@@ -35,7 +32,9 @@ func NewWaterloggedStates(full, compatibility []byte) *WaterloggedStates {
 		indexWaterloggedVariants(s.byHash, source)
 	}
 	// 历史状态之间保留后写值，目标版本的身份优先于历史身份。
-	maps.Copy(s.byHash, nativeHashes)
+	for _, b := range s.full {
+		indexWaterloggedVariants(s.byHash, b)
+	}
 	return s
 }
 func indexWaterloggedVariants(index map[uint32]ir.IRBlock, block ir.IRBlock) {

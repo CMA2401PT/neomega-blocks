@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"iter"
+	"maps"
+	"slices"
+
 	"neomega-blocks/ir"
 	names "neomega-blocks/storage/blocks-name"
 	"neomega-blocks/storage/num_lookup"
@@ -12,16 +15,23 @@ import (
 
 // HashToBlock 在一侧的目标状态全集中按哈希查找方块。
 type HashToBlock[H ~uint32, B ~string] struct {
-	names *names.BlockNameStorage[uint16]
+	blocks map[H]B
 }
 
-// NewHashToBlock 打开紧凑名称表。底层索引共享 data，打开后须保持字节只读。
+// NewHashToBlock 把紧凑名称表展开一次，后续查询直接返回已构造的方块字符串。
 func NewHashToBlock[H ~uint32, B ~string](data []byte) (*HashToBlock[H, B], error) {
-	storage, err := decodeIndex(func() *names.BlockNameStorage[uint16] { return names.LoadBlockNameStorage[uint16](data) })
+	blocks, err := decodeIndex(func() map[H]B {
+		return names.LoadBlockMap[uint16, H](data, func(block ir.IRBlock, _ uint16) B { return B(block) })
+	})
 	if err != nil {
 		return nil, err
 	}
-	return &HashToBlock[H, B]{names: storage}, nil
+	return &HashToBlock[H, B]{blocks: blocks}, nil
+}
+
+// 数字映射在打开时展开，旧状态升级、跨侧转换和原理图解码共用同一条路径。
+func loadNumericMapping[H ~uint32](data []byte) (map[H]H, error) {
+	return decodeIndex(func() map[H]H { return num_lookup.LoadNumMap[H, H](data) })
 }
 
 // 存储层的旧解码器通过 panic 报告格式错误，公开构造函数把它交还给资源提供方。
@@ -34,18 +44,20 @@ func decodeIndex[T any](load func() T) (value T, err error) {
 	return load(), nil
 }
 
-func (t *HashToBlock[H, B]) Has(hash H) bool { return t.names.Has(names.BlockHash(hash)) }
+func (t *HashToBlock[H, B]) Has(hash H) bool {
+	_, ok := t.blocks[hash]
+	return ok
+}
 func (t *HashToBlock[H, B]) ConvertStrict(hash H) (B, bool) {
-	block, ok := t.names.Get(names.BlockHash(hash))
-	return B(block), ok
+	block, ok := t.blocks[hash]
+	return block, ok
 }
 
-// All 枚举本表包含的方块，保留生成时使用的哈希。
+// All 按紧凑表原有的哈希升序枚举方块，只在需要遍历时排序。
 func (t *HashToBlock[H, B]) All() iter.Seq2[H, B] {
 	return func(yield func(H, B) bool) {
-		for hash := range t.names.NumLookup.All() {
-			b, _ := t.names.Get(hash)
-			if !yield(H(hash), B(b)) {
+		for _, hash := range slices.Sorted(maps.Keys(t.blocks)) {
+			if !yield(hash, t.blocks[hash]) {
 				return
 			}
 		}
@@ -77,11 +89,11 @@ func (t *CanonBlock[B]) Convert(input B) (B, bool) {
 type BlockUpdater[H ~uint32, B ~string] struct {
 	target  *HashToBlock[H, B]
 	canon   *CanonBlock[B]
-	history num_lookup.TwoLayerNumMap[H, H]
+	history map[H]H
 }
 
 func NewBlockUpdater[H ~uint32, B ~string](data []byte, target *HashToBlock[H, B], canon *CanonBlock[B]) (*BlockUpdater[H, B], error) {
-	history, err := decodeIndex(func() num_lookup.TwoLayerNumMap[H, H] { return num_lookup.LoadTwoLayerNumMap[H, H](data) })
+	history, err := loadNumericMapping[H](data)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +106,7 @@ func (t *BlockUpdater[H, B]) Convert(block B) (B, bool) {
 	if target, ok := t.target.ConvertStrict(hash); ok {
 		return target, true
 	}
-	if mapped, ok := t.history.Get(hash); ok {
+	if mapped, ok := t.history[hash]; ok {
 		if target, ok := t.target.ConvertStrict(mapped); ok {
 			return target, true
 		}

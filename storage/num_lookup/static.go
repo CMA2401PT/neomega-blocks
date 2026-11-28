@@ -3,6 +3,7 @@ package num_lookup
 import (
 	"encoding/binary"
 	"fmt"
+	"iter"
 	"sort"
 	"unsafe"
 )
@@ -51,6 +52,27 @@ func BuildStaticFromPairs[K ~uint8 | ~uint16 | ~uint32, V any](pairs []Pair[K, V
 }
 
 func (m StaticNumMap[K, V]) Len() int { return len(m.keys) }
+
+// All 依次读取静态表中的键值对，供批量展开时跳过逐键二分查找。
+func (m StaticNumMap[K, V]) All() iter.Seq2[K, V] {
+	return func(yield func(K, V) bool) {
+		for i, key := range m.keys {
+			if !yield(key, m.vals[i]) {
+				return
+			}
+		}
+	}
+}
+
+// LoadNumMap 将紧凑数字表展开为独立的 Go map，供频繁的随机查询使用。
+func LoadNumMap[K, V ~uint8 | ~uint16 | ~uint32](data []byte) map[K]V {
+	table := LoadStaticNumMap[K, V](data)
+	values := make(map[K]V, table.Len())
+	for key, value := range table.All() {
+		values[key] = value
+	}
+	return values
+}
 
 func (m StaticNumMap[K, V]) Get(k K) (v V, ok bool) {
 	i := sort.Search(len(m.keys), func(i int) bool { return m.keys[i] >= k })

@@ -197,9 +197,52 @@ func (s *BlockNameStorage[EP]) Dump() []uint8 {
 	return out
 }
 
+// 同一份 BNS2 数据既可用于继续编辑前缀树，也可一次展开为只读查询表。
+// 文件中的名称顺序就是重建索引中的名称编号。
+type namedTree[EP ~uint8 | ~uint16 | ~uint32] struct {
+	name string
+	tree *compact_radix.CompactRadix[EP, uint16, *compact_radix.ByteEdgeLookup[EP]]
+}
+
+type blockNameDump[EP ~uint8 | ~uint16 | ~uint32] struct {
+	lookup *compact_radix.ByteEdgeLookup[EP]
+	index  []byte
+	trees  []namedTree[EP]
+}
+
+// LoadBlockMap 按文件保存的哈希展开方块；调用方选择是否把叶子上的附加值一起保留。
+func LoadBlockMap[EP ~uint8 | ~uint16 | ~uint32, H ~uint32, V any](data []byte, value func(ir.IRBlock, uint16) V) map[H]V {
+	dump := readBlockNameDump[EP](data)
+	index := num_lookup.LoadStaticNumMap[H, RebuildIdx](dump.index)
+	blocks := make(map[H]V, index.Len())
+	var text []byte
+	for hash, idx := range index.All() {
+		set := dump.trees[idx.BlockNameIdx()]
+		node := idx.StatesIdx()
+		text = append(text[:0], set.name...)
+		text = set.tree.AppendKey(append(text, ' '), node)
+		blocks[hash] = value(ir.IRBlock(text), set.tree.GetByIdx(node))
+	}
+	return blocks
+}
+
 func LoadBlockNameStorage[EP ~uint8 | ~uint16 | ~uint32](data []uint8) *BlockNameStorage[EP] {
-	// 从 dump 的结果中还原，使用 CompactRadix.LoadNodes 以尽量避免分配
-	// 保证 data 使用完后不会被释放
+	dump := readBlockNameDump[EP](data)
+	index := num_lookup.LoadTwoLayerNumMap[BlockHash, RebuildIdx](dump.index)
+	s := &BlockNameStorage[EP]{
+		Lookup:      dump.lookup,
+		NumLookup:   &index,
+		Blocks:      make(map[string]blockSet[EP], len(dump.trees)),
+		BlocksByIdx: make(map[uint16]*compact_radix.CompactRadix[EP, uint16, *compact_radix.ByteEdgeLookup[EP]], len(dump.trees)),
+	}
+	for i, set := range dump.trees {
+		s.Blocks[set.name] = blockSet[EP]{set.tree, uint16(i)}
+		s.BlocksByIdx[uint16(i)] = set.tree
+	}
+	return s
+}
+
+func readBlockNameDump[EP ~uint8 | ~uint16 | ~uint32](data []byte) blockNameDump[EP] {
 	if len(data) < 14 {
 		panic("invalid block-name storage dump: too short")
 	}
@@ -214,8 +257,8 @@ func LoadBlockNameStorage[EP ~uint8 | ~uint16 | ~uint32](data []uint8) *BlockNam
 		panic("invalid block-name storage dump: bad lookup size")
 	}
 
-	s := NewBlockNameStorage[EP]()
-	s.Lookup.Load(data[off : off+lookupLen])
+	dump := blockNameDump[EP]{lookup: compact_radix.NewByteEdgeLookup[EP]()}
+	dump.lookup.Load(data[off : off+lookupLen])
 	off += lookupLen
 	lookupPad := (4 - (off % 4)) % 4
 	if off+lookupPad > len(data) {
@@ -231,8 +274,7 @@ func LoadBlockNameStorage[EP ~uint8 | ~uint16 | ~uint32](data []uint8) *BlockNam
 	if numLookupLen < 0 || off+numLookupLen > len(data) {
 		panic("invalid block-name storage dump: bad num-lookup size")
 	}
-	loadedNumLookup := num_lookup.LoadTwoLayerNumMap[BlockHash, RebuildIdx](data[off : off+numLookupLen])
-	s.NumLookup = &loadedNumLookup
+	dump.index = data[off : off+numLookupLen]
 	off += numLookupLen
 
 	if off+2 > len(data) {
@@ -241,7 +283,8 @@ func LoadBlockNameStorage[EP ~uint8 | ~uint16 | ~uint32](data []uint8) *BlockNam
 	blockCount := int(binary.LittleEndian.Uint16(data[off : off+2]))
 	off += 2
 
-	for i := 0; i < blockCount; i++ {
+	dump.trees = make([]namedTree[EP], blockCount)
+	for i := range dump.trees {
 		if off+2 > len(data) {
 			panic("invalid block-name storage dump: missing block name length")
 		}
@@ -267,20 +310,17 @@ func LoadBlockNameStorage[EP ~uint8 | ~uint16 | ~uint32](data []uint8) *BlockNam
 			panic("invalid block-name storage dump: bad node length")
 		}
 
-		r := compact_radix.NewCompactRadixWithLookup[EP, uint16, *compact_radix.ByteEdgeLookup[EP]](s.Lookup)
+		r := compact_radix.NewCompactRadixWithLookup[EP, uint16, *compact_radix.ByteEdgeLookup[EP]](dump.lookup)
 		r.LoadNodes(data[off : off+nodesLen])
 		off += nodesLen
 
-		idx := uint16(i)
-		set := blockSet[EP]{CompactRadix: r, idx: idx}
-		s.Blocks[name] = set
-		s.BlocksByIdx[idx] = r
+		dump.trees[i] = namedTree[EP]{name, r}
 	}
 
 	if off != len(data) {
 		panic("invalid block-name storage dump: trailing bytes")
 	}
-	return s
+	return dump
 }
 
 func (s *BlockNameStorage[EP]) blockNameByIdx(idx uint16) (string, bool) {
