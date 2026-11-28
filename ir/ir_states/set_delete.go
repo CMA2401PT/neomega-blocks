@@ -18,23 +18,19 @@ func Set(states string, key string, value any) string {
 		return states
 	}
 
-	entries, ok := collectCanonicalEntries(states)
-	if !ok {
-		return states
-	}
+	entries := map[string]string{}
+	collectCanonicalEntries(states, entries)
 	entries[key] = rawValue
 	return buildSortedStates(entries)
 }
 
 func Delete(states string, key string) string {
-	if key == "" || !IsValid(states) {
+	if key == "" || !strings.Contains(states, key) || !IsValid(states) {
 		return states
 	}
 
-	entries, ok := collectCanonicalEntries(states)
-	if !ok {
-		return states
-	}
+	entries := map[string]string{}
+	collectCanonicalEntries(states, entries)
 	if _, found := entries[key]; !found {
 		return states
 	}
@@ -42,19 +38,18 @@ func Delete(states string, key string) string {
 	return buildSortedStates(entries)
 }
 
-func collectCanonicalEntries(states string) (map[string]string, bool) {
-	entries := map[string]string{}
-	ok := true
-	KeyValues(states)(func(key string, value any) bool {
-		raw, canEncode := encodeSetValue(value)
-		if !canEncode {
-			ok = false
-			return false
+// 收集属性时保留已经规范的文本，重复键仍由最后一次出现的值覆盖。
+func collectCanonicalEntries(states string, entries map[string]string) {
+	for key, raw := range KeyValueStrings(states) {
+		if !simpleLiteral(raw) {
+			value, ok := decodeStateValue(raw)
+			if !ok {
+				break
+			}
+			raw, _ = encodeSetValue(value)
 		}
 		entries[key] = raw
-		return true
-	})
-	return entries, ok
+	}
 }
 
 func buildSortedStates(entries map[string]string) string {
@@ -62,19 +57,30 @@ func buildSortedStates(entries map[string]string) string {
 		return "[]"
 	}
 
-	keys := make([]string, 0, len(entries))
-	for k := range entries {
+	// 大多数方块只有几个属性，先在栈上收集键，更多属性由 append 扩容。
+	var local [8]string
+	keys := local[:0]
+	size := 1
+	for k, raw := range entries {
+		size += len(k) + len(raw) + 4
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 
-	builder := &strings.Builder{}
+	var builder strings.Builder
+	builder.Grow(size)
 	builder.WriteByte('[')
 	for i, k := range keys {
 		if i != 0 {
 			builder.WriteByte(',')
 		}
-		builder.WriteString(strconv.Quote(k))
+		if plainQuotedContent(k) {
+			builder.WriteByte('"')
+			builder.WriteString(k)
+			builder.WriteByte('"')
+		} else {
+			builder.WriteString(strconv.Quote(k))
+		}
 		builder.WriteByte('=')
 		builder.WriteString(entries[k])
 	}

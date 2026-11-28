@@ -9,7 +9,7 @@ import (
 //   - keys not in std are removed,
 //   - keys missing from states are filled from std defaults,
 //   - keys present in both keep states value when type matches std,
-//     or after a best-effort conversion; otherwise fallback to std default.
+//     or after a best-effort conversion; otherwise keep the input value.
 //
 // Result is returned in canonical sorted form.
 func Canon(states string, std string) string {
@@ -22,14 +22,8 @@ func Canon(states string, std string) string {
 		stateValues[key] = value
 		return true
 	})
-	stdValues := map[string]any{}
-	KeyValues(std)(func(key string, value any) bool {
-		stdValues[key] = value
-		return true
-	})
-
-	out := make(map[string]string, len(stdValues))
-	for k, stdValue := range stdValues {
+	out := map[string]string{}
+	for k, stdValue := range KeyValues(std) {
 		valueToUse := stdValue
 		if inValue, found := stateValues[k]; found {
 			if coerced, ok := canonCoerceToType(inValue, stdValue); ok {

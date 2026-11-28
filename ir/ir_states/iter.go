@@ -100,30 +100,62 @@ func KeyValueStrings(states string) func(func(string, string) bool) {
 		}
 	}
 }
+
 func KeyValues(states string) func(func(string, any) bool) {
 	return func(yield func(string, any) bool) {
-		KeyValueStrings(states)(func(key, raw string) bool {
-			if len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"' {
-				v, err := strconv.Unquote(raw)
-				if err != nil {
-					return false
-				}
-				return yield(key, v)
+		for key, raw := range KeyValueStrings(states) {
+			value, ok := decodeStateValue(raw)
+			if !ok || !yield(key, value) {
+				return
 			}
-
-			trimmed := strings.TrimSpace(raw)
-			switch trimmed {
-			case "true":
-				return yield(key, int8(1))
-			case "false":
-				return yield(key, int8(0))
-			}
-
-			n, err := strconv.ParseInt(trimmed, 10, 32)
-			if err != nil {
-				return false
-			}
-			return yield(key, int32(n))
-		})
+		}
 	}
+}
+
+// decodeStateValue 解释一个属性值，保留 NBT 字节、整数和字符串的类型区别。
+func decodeStateValue(raw string) (any, bool) {
+	if len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"' {
+		v, err := strconv.Unquote(raw)
+		if err != nil {
+			return nil, false
+		}
+		return v, true
+	}
+	token := strings.TrimSpace(raw)
+	switch token {
+	case "true":
+		return int8(1), true
+	case "false":
+		return int8(0), true
+	default:
+		n, err := strconv.ParseInt(token, 10, 32)
+		if err != nil {
+			return nil, false
+		}
+		return int32(n), true
+	}
+}
+
+// 常见属性值在解码后重新编码，仍是完全相同的字节。其余写法交给标准库处理。
+func simpleLiteral(raw string) bool {
+	switch {
+	case len(raw) == 1:
+		return raw[0] >= '0' && raw[0] <= '9'
+	case raw == "true" || raw == "false":
+		return true
+	case len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"':
+		return plainQuotedContent(raw[1 : len(raw)-1])
+	default:
+		return false
+	}
+}
+
+// 普通可打印 ASCII 可以原样放进双引号；其他字符由 strconv 决定如何转义。
+func plainQuotedContent(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < ' ' || s[i] > '~' || s[i] == '"' || s[i] == '\\' {
+			return false
+		}
+	}
+	return true
 }

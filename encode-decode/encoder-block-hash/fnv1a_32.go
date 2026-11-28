@@ -15,10 +15,11 @@ func NewFnv1a32Writer() *Fnv1a32Writer {
 	}
 }
 func (w *Fnv1a32Writer) Write(bs []byte) (err error) {
+	hash := w.Hash
 	for _, b := range bs {
-		w.Hash ^= uint32(b)
-		w.Hash *= FNV1_PRIME_32
+		hash = (hash ^ uint32(b)) * FNV1_PRIME_32
 	}
+	w.Hash = hash
 	return nil
 }
 func (w *Fnv1a32Writer) WriteByte(b byte) error {

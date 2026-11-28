@@ -36,30 +36,18 @@ func (b IRBlock) NameWithNameSpace() string {
 // ShortName 返回去掉命名空间和 states 后的短方块名。
 // 例如：minecraft:stone ["a"=1] -> stone。
 func (b IRBlock) ShortName() string {
-	idxCol := strings.IndexByte(string(b), ':')
-	idxSpc := strings.IndexByte(string(b), ' ')
-	if idxSpc == -1 {
-		if idxCol == -1 {
-			return string(b)
-		}
-		return string(b)[idxCol+1:]
-	} else {
-		if idxCol == -1 {
-			return string(b)[:idxSpc]
-		}
-		return string(b)[idxCol+1 : idxSpc]
-	}
+	name := b.NameWithNameSpace()
+	return name[strings.IndexByte(name, ':')+1:]
 }
 
 // NameSpace 返回 ':' 前的命名空间部分。
 // 如果不存在命名空间，返回空字符串。
 func (b IRBlock) NameSpace() string {
-	idxCol := strings.IndexByte(string(b), ':')
-	if idxCol == -1 {
+	namespace, _, ok := strings.Cut(b.NameWithNameSpace(), ":")
+	if !ok {
 		return ""
-	} else {
-		return string(b)[:idxCol]
 	}
+	return namespace
 }
 
 // States 返回第一个空格后的 states 部分。
@@ -107,27 +95,26 @@ func (b IRBlock) Tidy() IRBlock {
 		return b
 	}
 
-	name := raw
-	statesRaw := "[]"
-	if idxSp := strings.IndexByte(raw, ' '); idxSp >= 0 {
-		name = raw[:idxSp]
-		statesRaw = strings.TrimSpace(raw[idxSp+1:])
-		if statesRaw == "" {
-			statesRaw = "[]"
-		}
-	}
+	name, text, _ := strings.Cut(raw, " ")
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return b
 	}
-
-	if strings.IndexByte(name, ':') == -1 {
-		name = "minecraft:" + name
+	states := IRStates(strings.TrimSpace(text))
+	hasNamespace := strings.IndexByte(name, ':') >= 0
+	if states.IsTidy() {
+		// 两段都已整理，长度相等说明原文中只有一个分隔空格。
+		if hasNamespace && len(raw) == len(name)+1+len(states) {
+			return IRBlock(raw)
+		}
+	} else {
+		states = states.Tidy()
+		if !states.IsTidy() {
+			states = "[]"
+		}
 	}
-
-	states := IRStates(statesRaw).Tidy()
-	if !states.IsTidy() {
-		states = "[]"
+	if !hasNamespace {
+		name = "minecraft:" + name
 	}
 	return IRBlock(name + " " + string(states))
 }
@@ -217,13 +204,12 @@ func (s IRStates) KeyValues(yield func(string, any) bool) {
 	ir_states.KeyValues((string(s)))(yield)
 }
 
-// Get 在 states 中查找指定 key，并返回其类型化值,value 只可能为 string / int32 / uint8
+// Get 在 states 中查找指定 key，并返回其类型化值,value 只可能为 string / int32 / int8
 func (s IRStates) Get(key string) (value any, found bool) {
 	return ir_states.Get(string(s), key)
 }
 
-// Get 在 states 中查找指定 key，并返回其类型化值,value 只可能为 string / int32 / uint8
-// 若没有，则返回 default
+// GetDefault 返回指定属性的类型化值，缺少该键时返回 defaultValue。
 func (s IRStates) GetDefault(key string, defaultValue any) (value any) {
 	value, ok := ir_states.Get(string(s), key)
 	if ok {
@@ -238,7 +224,7 @@ func (s IRStates) CheckKey(key string, val any) bool {
 	return ir_states.CheckKey(string(s), key, val)
 }
 
-// 返回 go 字典形式的 props, value 只可能为 string / int32 / uint8
+// 返回 go 字典形式的 props, value 只可能为 string / int32 / int8
 func (s IRStates) GoMap() map[string]any {
 	out := map[string]any{}
 	for key, v := range s.KeyValues {

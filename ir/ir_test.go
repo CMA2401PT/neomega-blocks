@@ -539,3 +539,45 @@ func TestIRBlockIsValid(t *testing.T) {
 		}
 	}
 }
+
+// 属性名或属性值里的冒号不能成为方块名的命名空间分隔符。
+func TestNameWithColonInStates(t *testing.T) {
+	for _, block := range []IRBlock{
+		`oak_slab ["minecraft:vertical_half"="bottom"]`,
+		`oak_slab ["variant"="example:bottom"]`,
+	} {
+		if got := block.ShortName(); got != "oak_slab" {
+			t.Fatalf("%s 的短名称为 %q", block, got)
+		}
+		if got := block.NameSpace(); got != "" {
+			t.Fatalf("%s 的命名空间为 %q", block, got)
+		}
+	}
+}
+
+// 略过无关键时仍须在非法属性处停止；命中重复键时保留第一次出现的值。
+func TestGetSkipsOnlyValidValues(t *testing.T) {
+	for _, states := range []IRStates{`["a"=12e3,"b"=1]`, `["a"="\q","b"=1]`, `["b"=9999999999]`} {
+		if got, ok := states.Get("b"); ok || got != nil {
+			t.Fatalf("%s 中读到了 %v", states, got)
+		}
+	}
+	states := IRStates(`["a"="\u4e2d","b"=-2,"b"=4]`)
+	if got, ok := states.Get("b"); !ok || got != int32(-2) {
+		t.Fatalf("%s 中读到了 %v", states, got)
+	}
+}
+
+// 修改任一属性时，其他属性的重复键、转义和非标准整数写法也要按原约定整理。
+func TestEditCanonicalizesOtherProperties(t *testing.T) {
+	states := IRStates(`["b"=+01,"a"="x","a"="\u0061","d"="换行\n"]`)
+	if got := states.Set("c", true); got != `["a"="a","b"=1,"c"=true,"d"="换行\n"]` {
+		t.Fatal(got)
+	}
+	if got := states.Delete("a"); got != `["b"=1,"d"="换行\n"]` {
+		t.Fatal(got)
+	}
+	if got := states.Delete("换行"); got != states {
+		t.Fatal(got)
+	}
+}

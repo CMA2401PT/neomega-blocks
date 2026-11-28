@@ -4,6 +4,7 @@ import (
 	nbt "neomega-nbt"
 	decoder_go_object "neomega-nbt/decoder-go-object"
 	decoder_shim "neomega-nbt/decoder-shim"
+	"strings"
 	"testing"
 )
 
@@ -118,4 +119,29 @@ func TestHash(t *testing.T) {
 		t.FailNow()
 	}
 
+}
+
+// 与通用小端 NBT 编码逐项对照，覆盖多字节字符、长度上限、拒绝超长输入和负整数。
+func TestHashWriterMatchesLittleEndianNBT(t *testing.T) {
+	got, reference := NewEncoder(), NewEncoder()
+	for _, text := range []string{"", "木头", strings.Repeat("a", 65535), strings.Repeat("b", 65536)} {
+		for _, write := range []struct {
+			fast, standard func(string) error
+		}{
+			{got.WriteTag, reference.NBTEncoder.WriteTag},
+			{got.WriteString, reference.NBTEncoder.WriteString},
+		} {
+			err, refErr := write.fast(text), write.standard(text)
+			if (err == nil) != (refErr == nil) || got.Hash() != reference.Hash() {
+				t.Fatalf("字符串长度 %d，哈希 %x / %x，错误 %v / %v", len(text), got.Hash(), reference.Hash(), err, refErr)
+			}
+		}
+	}
+	for _, value := range []int32{-2147483648, -1, 0, 2147483647} {
+		got.WriteInt32(value)
+		reference.NBTEncoder.WriteInt32(value)
+		if got.Hash() != reference.Hash() {
+			t.Fatalf("整数 %d 的哈希 %x / %x", value, got.Hash(), reference.Hash())
+		}
+	}
 }
