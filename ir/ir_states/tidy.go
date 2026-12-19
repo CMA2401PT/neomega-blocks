@@ -5,8 +5,7 @@ import (
 	"strings"
 )
 
-// IRStates 是 ["key1"="string","key2"=true,"key3"=false,"key4"=123] 的形式
-// type IRStates string
+// IRStates 的规范形式示例：["key1"="string","key2"=true,"key3"=false,"key4"=123]
 
 // IsTidy reports whether IRStates is already in canonical tidy form:
 // no unnecessary whitespace and keys sorted by non-decreasing order.

@@ -1,19 +1,10 @@
 package decoder_bedrock_block_props
 
 import (
-	"errors"
 	"fmt"
 	"neomega-blocks/ir/ir_states"
 	nbt "neomega-nbt"
 )
-
-var errNoLeftBracket = errors.New("missing left [")
-var errNoRightBracket = errors.New("missing right ]")
-var errNoBeingingKey = errors.New("missing \" at key begining")
-var errNoEndKey = errors.New("missing \" at key end")
-var errNoIdentifier = errors.New("missing = between key and value")
-var errMissingValue = errors.New("missing value")
-var errUnknowValueType = errors.New("value can only be true/false/positive int/string")
 
 // ["byteKey"=true/false,"intKey"=0/1/2/3...,"stringKey"="string"]
 func Decode[Seq ~[]uint8 | ~string, E nbt.EncoderHighLevel](props Seq, enc E, withRootTag bool) (err error) {

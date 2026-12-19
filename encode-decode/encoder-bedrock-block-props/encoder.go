@@ -72,7 +72,7 @@ func (e *BedrockBlockPropsEncoder[W]) WriteTag(tag string) (err error) {
 	if err != nil {
 		return
 	}
-	err = e.W.Write(*(*[]byte)(unsafe.Pointer(&tag)))
+	err = e.W.Write(unsafe.Slice(unsafe.StringData(tag), len(tag)))
 	if err != nil {
 		return
 	}
@@ -95,40 +95,17 @@ func (e BedrockBlockPropsEncoder[W]) WriteEnd() error {
 	return e.W.WriteByte(']')
 }
 
+var (
+	literalFalse = []byte("false")
+	literalTrue  = []byte("true")
+)
+
 func (e BedrockBlockPropsEncoder[W]) WriteInt8(i int8) (err error) {
 	switch i {
 	case 0:
-		err = e.W.WriteByte('f')
-		if err != nil {
-			return
-		}
-		err = e.W.WriteByte('a')
-		if err != nil {
-			return
-		}
-		err = e.W.WriteByte('l')
-		if err != nil {
-			return
-		}
-		err = e.W.WriteByte('s')
-		if err != nil {
-			return
-		}
-		return e.W.WriteByte('e')
+		return e.W.Write(literalFalse)
 	case 1:
-		err = e.W.WriteByte('t')
-		if err != nil {
-			return
-		}
-		err = e.W.WriteByte('r')
-		if err != nil {
-			return
-		}
-		err = e.W.WriteByte('u')
-		if err != nil {
-			return
-		}
-		return e.W.WriteByte('e')
+		return e.W.Write(literalTrue)
 	default:
 		return errInvalidByte
 	}
@@ -142,27 +119,8 @@ func (e BedrockBlockPropsEncoder[W]) WriteInt32(i int32) (err error) {
 	if i < 0 {
 		return errInvalidInt
 	}
-	if i == 0 {
-		return e.W.WriteByte('0')
-	}
-	digitCount := 0
-	v := i
-	for v > 0 {
-		v = v / 10
-		digitCount += 1
-	}
-	for p := range digitCount {
-		v := i
-		for j := p + 1; j < digitCount; j++ {
-			v /= 10
-		}
-		v = v % 10
-		err = e.W.WriteByte(uint8(int32('0') + v))
-		if err != nil {
-			return
-		}
-	}
-	return nil
+	var buf [12]byte
+	return e.W.Write(strconv.AppendInt(buf[:0], int64(i), 10))
 }
 
 func (e BedrockBlockPropsEncoder[W]) WriteInt64(i int64) (err error) {
@@ -179,5 +137,5 @@ func (e BedrockBlockPropsEncoder[W]) WriteFloat64(float64) (err error) {
 
 func (e BedrockBlockPropsEncoder[W]) WriteString(v string) (err error) {
 	v = strconv.Quote(v)
-	return e.W.Write(*(*[]byte)(unsafe.Pointer(&v)))
+	return e.W.Write(unsafe.Slice(unsafe.StringData(v), len(v)))
 }

@@ -1,74 +1,58 @@
-# 维护 neomega-blocks
+# neomega-blocks 维护指南
 
-本模块提供通用方块表达和由调用方装配的查询、转换能力。跨侧转换使用应用选定的 Bedrock 全集和 Java 目标版本。应用传入资源，由库构造只读实例；面向使用者的 API 与约束见 [README.md](README.md)，工作区规则继承 [根 AGENTS.md](../AGENTS.md)。
+本模块提供通用方块表达和由调用方装配的只读查询、转换能力。模型、几何与渲染资源由其他模块管理，本模块不得依赖 viewer、converter 或它们的 core。保留 `go.mod` 中对 `neomega-nbt` 的显式 `require`/`replace`，确保本模块可独立编译和测试。
 
-这是方块语义基础库。模型、几何与渲染资源由 `neomega-r2/assets-utils` 管理；本模块不得依赖 viewer、converter 或它们的 core。保留对 `neomega-nbt` 的显式 require/replace，使模块单独编译仍成立。
+## 包职责与单向依赖边界
 
-## 结构与变更边界
+| 目录 | 职责 | 允许依赖的内部包 |
+| --- | --- | --- |
+| `ir/ir_states` | 方块属性文本的纯解析、校验、规范化、遍历、增删改与比较 | 无（仅 Go 标准库） |
+| `encode-decode` | 属性文本与 NBT 事件流的编解码器、FNV-1a 32 位哈希写入器 | `ir/ir_states` |
+| `ir` | `IRBlock`/`IRStates` 门面、规范化、哈希与 `neomega-nbt` 适配 | `ir/ir_states`、`encode-decode` |
+| `storage/compact-radix`、`storage/num_lookup`、`storage/legacy-aux` | 紧凑前缀树、有序数值映射与 `BDS1` 索引 | 无（仅 Go 标准库） |
+| `storage/blocks-name` | `BNS2` 紧凑方块名称与状态树存储 | `ir`、`storage/compact-radix`、`storage/num_lookup` |
+| `blockconv` | 运行时只读查询、升级、跨侧转换、含水处理、属性域与旧格式解码 | `ir`、`storage/*` |
+| `resourcegen` | 离线导出与表编译工具 | `blockconv`、`ir`、`storage/*` |
+| `examples` | 可运行示例与跨版本集成测试 | `blockconv`、`ir`、`resourcegen` |
 
-| 位置 | 维护职责 |
-| --- | --- |
-| `ir`、`encode-decode` | 方块文本、属性操作、NBT 事件与网络哈希。 |
-| `storage` | 名称和数值映射的紧凑存储，不负责方块语义。 |
-| `blockconv` | 目标状态全集、默认属性、输入映射与 Java 输出。 |
-| `resourcegen` | 数据来源、离线生成步骤和固定输入。 |
-| `examples` | 可运行的使用教程，与 README 同步。 |
+严禁反向依赖：`ir` 与 `ir/ir_states` 必须保持对 `blockconv` 和 `resourcegen` 的零依赖；`storage` 不得引入任何方块转换或版本语义。
 
-## 默认属性与旧属性的处理顺序
+## 二进制字典格式不变量
 
-`block[a=opt1,b=opt2]` 省略一个属性后成为 `block[a=opt1]`，仍然是需要支持的合法输入。缺少的属性应使用对应默认值，而不是让转换器自行猜测。
+1. `BNS2`（`storage/blocks-name`）：以 4 字节魔数 `"BNS2"` 开头，依次存储共享边表（4 字节对齐填充）、`SNM1` 数值索引（`BlockHash -> RebuildIdx`）、方块数量（`uint16`）以及按索引顺序排列的方块名与压缩前缀树节点数组（4 字节对齐填充）。节点中的 `RebuildIdx` 高 16 位为名称索引，低 16 位为叶子节点索引。
+2. `SNM1`（`storage/num_lookup`）：以 4 字节魔数 `"SNM1"` 开头，后接条目数（`uint32`）和 `keySize`/`valSize`/`keyAlign`/`valAlign` 四个单字节元数据，再按对齐偏移存放键数组和值数组。加载时严格校验魔数、类型尺寸、对齐元数据及总字节长度。
+3. `BDS1`（`storage/legacy-aux`）：以 4 字节魔数 `"BDS1"` 开头，按字典序保存名称数量、名称长度与字节、以及对应的 `uint32` 哈希数组。
+4. 对齐与只读共享：紧凑表加载器在输入切片首地址满足对齐要求时直接零拷贝引用底层字节，否则复制到对齐切片。调用方不得在加载后修改传入的字节切片。`SNM1` 与前缀树节点 dump 含原生字节序与内存布局，构建与加载环境需保持兼容。
 
-PyMCTranslate 对缺参输入的处理并不可靠，可能 fallback 到错误方块。因此，缺参支持依靠默认属性归一化：
+## 默认属性与旧属性处理顺序
 
-```text
-合法的缺参方块 → Canon 补齐默认属性 → 完整状态的转换规则或映射
+缺参输入（如省略部分属性的方块）通过 `Canon` 补齐默认属性后再匹配规则。然而 `Canon` 会删除目标版本中不存在的键，这些键在旧版本输入中往往携带关键语义（例如旧石头的 `stone_type=granite` 或旧台阶的 `top_slot_bit=true`）。
+
+因此，生成与运行时均须遵守固定顺序：
+
+- 生成转入表时，若 `Canon` 删除了输入的键且结果与映射不同，该原始输入必须写入转入表；仅补齐默认值的输入不写入，交给运行时 `Canon`。
+- 运行时 `BlockUpdater.Convert` 顺序：目标全集直击，然后历史映射查表，最后 `Canon` 后查目标全集。
+- 运行时 `BlockConverter.Convert` 顺序：原始输入查映射表，未命中再用 `Canon` 后的状态查映射表。
+
+## 哈希与编解码不变量
+
+方块哈希复用 `neomega-nbt`：将 `name` 和 `states` 表达为 NBT 操作流，以小端二进制格式送入 FNV-1a 32 位写入器，而非直接哈希 IR 文本。调用 `Hash` 前应确保输入已完成 `Tidy`。`minecraft:unknown` 固定返回 `^uint32(1)`。
+
+`encoder-bedrock-block-props` 使用 `unsafe.Slice(unsafe.StringData(s), len(s))` 避免额外拷贝，严禁使用旧式的 `*(*[]byte)(unsafe.Pointer(&s))` 转换。
+
+## 验证命令
+
+在仓库根目录执行：
+
+```sh
+GOWORK=off go test -count=1 -race ./...
+GOWORK=off go vet ./...
 ```
 
-Canon 只适合处理缺参。它也会删掉目标版本没有的键，而旧版本的键往往带着含义。
-例如 `stone ["stone_type"="granite"]` 删掉 `stone_type` 后成了 `stone`，旧的 `top_slot_bit=true` 删掉后成了下半砖。
-因此生成转入表时，Canon 删掉了输入的键、且结果与映射不同的那一对会写进转入表；只补了默认值的输入不写，继续交给 Canon。
-运行时也要先查转入表，再用 Canon，否则这些条目永远轮不到。
+更改离线生成逻辑时，还需验证：
 
-## 为什么运行时只需要这些表
+```sh
+GOWORK=off go build ./resourcegen/compile
+```
 
-跨版本转换的复杂工作可以提前做完。应用可以缓存已构造的查询对象：
-
-- Bedrock 输入先尝试目标表直接命中，再用原输入查转入表，最后尝试 Canon 后命中目标表。
-- Java 输入先用原输入查转入表，最后用 Canon 后的状态查表。
-- 向 Java 输出时，使用目标 Bedrock 哈希到 Java IR 的映射。
-
-为了减少大量状态文本的重复，`storage/blocks-name` 把方块名称和 states 分开保存。states 使用共享字符串片段的紧凑前缀树，哈希映射到重建索引。`storage/num_lookup` 用有序数组保存静态数字映射，并允许通过动态层覆盖或追加数据；`Frozen` 将动态层并入静态层，`Dump` 导出合并后的快照。
-
-方块哈希也复用了 `neomega-nbt`：将 `name` 与 `states` 表达为 NBT 操作流，以小端二进制形式送入 FNV-1a 32 位写入器。它不是对 IR 文本直接求哈希。调用 `Hash` 前应使用整理后的名称与有序状态；`Hash` 本身不负责补齐默认属性。
-
-`blockconv` 在构造时将哈希反查表和数字映射一次展开为只读 Go map。历史调色板同时保留每个哈希的附加值。转换器共享构造好的目标索引。
-
-直接使用 `storage` 的紧凑表加载器时，地址满足对齐要求就引用输入字节；不满足时复制到对齐存储。加载器可能共享输入内存，因此调用者应避免修改输入字节。静态表与前缀树的 dump 含 Go 数字或节点的原生内存布局，生成和使用时应保持兼容的布局与字节序。
-
-## 转换中心与状态知识
-
-应用选择两侧目标版本。Java 单层状态去掉 waterlogged，含水由独立层表达。用应用提供的 Schema.BlockProperties 查询 Java 方块名和属性。
-
-Bedrock 目标集合由 specification 的完整属性组合生成。严格哈希查询只接收这个全集。历史 `block_palette.json` 单独生成 legacy data value 索引和历史方块表，`BedrockDataValueToBlock` 返回历史原状态，供旧物品 aux 转换使用。
-
-## 转换表从哪里来
-
-[resourcegen](resourcegen/README.md) 按主题导出状态、历史解释与候选映射。历史输入保存在各自生成目录，压缩后的资源交付给应用。分发时保留 [Required Notice 和许可原文](resourcegen/pymc/NOTICE.md)。
-
-## 怎样扩展
-
-新增需求首先要判断：变化来自输入形式、单个转换规则，还是整个目标集合。把修改放在对应层，才能避免为一个方块改动全部数据流程。
-
-**接入新的输入形式**时，先将名称与属性构造成 IR，再传入已装配的转换实例。需要直接处理 NBT 操作流时，`IRBlock.DecodeToHL/DecodeToLL` 可以向 `neomega-nbt` 接收端输出；`NewIRBlockEncoder` 可以接收包含 `name` 和 `states` 的低层 NBT 操作，重建 IR。
-
-**修正某类方块的语义转换**时，参考 对应方向目录 `resourcegen/java-to-bedrock` 或 `resourcegen/bedrock-to-java` 中的墙和悬挂告示牌规则。特殊规则在生成时写进映射，运行时只查表。测试应覆盖显式属性、缺参补默认值，以及确实可逆的状态往返。
-
-**更新目标状态集合**时，升级 PyMCTranslate，指定应用的目标版本，再重新生成全部嵌入资源。两侧的默认属性、完整状态和映射必须使用同一目标。扩展旧 Schematic 输入则从 `resourcegen/schematic/schematic.json` 开始，并使用已有 Java 转入逻辑生成最终索引。
-
-若只需要自定义查询表，可以单独使用 `storage/blocks-name` 或 `storage/num_lookup`。
-
-## 验收
-
-在模块目录执行 `go vet ./...`、`go test ./...` 和 `(cd examples/convert && go generate && go run .)`。更改生成算法后，按[生成工具说明](resourcegen/README.md)从原始输入复现产物。
-
-跨版本回归测试会在临时目录生成 Java 26.3、Bedrock 26.60 的完整输入，需要 uv。已有同版本全套资源时，设置 `NEOMEGA_BLOCK_TABLES` 为该目录的绝对路径即可复用。
+跨版本回归测试默认会在临时目录生成 Java 26.3 和 Bedrock 26.60 的完整输入（需要 `uv`）。已有同版本资源时可设置环境变量 `NEOMEGA_BLOCK_TABLES` 指向该目录以复用。分发生成资源时须保留 `resourcegen/pymc/NOTICE.md`。

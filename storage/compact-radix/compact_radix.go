@@ -13,7 +13,6 @@ import (
 type CompactRadix[EP, NP ~uint8 | ~uint16 | ~uint32, Lookup EdgeLookup[EP]] struct {
 	Lookup Lookup
 	nodes  []node[EP, NP]
-	// debugMap map[NP][]uint8
 }
 
 // NewCommonCompactRadix 创建一棵独立保存边标签的紧凑前缀树。
@@ -96,11 +95,8 @@ func (r *CompactRadix[EP, NP, Lookup]) Set(key []uint8, value NP) (nodeIdx NP) {
 			parentOrValue:  ^NP(0),
 		}
 		r.appendNode(n)
-		// r.debugMap = map[NP][]uint8{}
 	}
 	if len(key) == 0 {
-		// r.nodes[0].hasValue = true
-		// r.nodes[0].value = value
 		panic("empty key is always a prefix")
 	}
 	// 开始时，所有节点都是 空 的子节点
@@ -111,10 +107,9 @@ func (r *CompactRadix[EP, NP, Lookup]) Set(key []uint8, value NP) (nodeIdx NP) {
 			// 如果这层什么节点都没有，则创建第一个节点
 			s, e := r.edgeGetIndex(key)
 			n := node[EP, NP]{
-				parentOrValue: (value),
-				// hasValue:  true,
-				// firstByte: key[0],
-				start: s, end: e,
+				parentOrValue:  value,
+				start:          s,
+				end:            e,
 				parentChildXOR: parentIdx ^ (^NP(0)),
 				siblingXOR:     0,
 			}
@@ -122,7 +117,6 @@ func (r *CompactRadix[EP, NP, Lookup]) Set(key []uint8, value NP) (nodeIdx NP) {
 			parentNode := r.nodes[parentIdx]
 			parentNode.parentChildXOR = parentNode.parentChildXOR ^ (^NP(0)) ^ thisNode
 			r.nodes[parentIdx] = parentNode
-			// r.debugMap[thisNode] = origKey
 			return thisNode
 		}
 		brotherNodeIdx, nodeIdx, label, ok := r.findEdge(firstSibling, key[0]) // 从这层的第一个节点开始找起
@@ -130,22 +124,16 @@ func (r *CompactRadix[EP, NP, Lookup]) Set(key []uint8, value NP) (nodeIdx NP) {
 			// 应该在最后一个兄弟节点后挂上它
 			s, e := r.edgeGetIndex(key)
 			n := node[EP, NP]{
-				parentOrValue: (value),
-				// hasValue:  true,
-				// firstByte: key[0],
-				start: s, end: e,
+				parentOrValue:  value,
+				start:          s,
+				end:            e,
 				parentChildXOR: parentIdx ^ (^NP(0)),
 				siblingXOR:     nodeIdx ^ (^NP(0)),
 			}
 			thisIdx := r.appendNode(n)
 			brotherNode := r.nodes[nodeIdx]
-			brotherNode.siblingXOR = (brotherNode.siblingXOR ^ (^NP(0))) ^ thisIdx //令兄节点指向它
+			brotherNode.siblingXOR = (brotherNode.siblingXOR ^ (^NP(0))) ^ thisIdx // 令兄节点指向它
 			r.nodes[nodeIdx] = brotherNode
-			// _, ok = r.debugMap[thisIdx]
-			// if ok {
-			// 	panic("should be an exist node")
-			// }
-			// r.debugMap[thisIdx] = origKey
 			return thisIdx
 		}
 		n := r.nodes[nodeIdx]
@@ -157,15 +145,8 @@ func (r *CompactRadix[EP, NP, Lookup]) Set(key []uint8, value NP) (nodeIdx NP) {
 			if firstSibling != ^NP(0) {
 				panic(fmt.Errorf("key %v(%v) is a prefix of other key", string(origKey), origKey))
 			}
-			// n.hasValue = true
 			n.parentOrValue = value
 			r.nodes[nodeIdx] = n
-			// _, ok = r.debugMap[nodeIdx]
-			// if !ok {
-			// 	r.debugMap[nodeIdx] = origKey
-			// } else if !bytes.Equal(r.debugMap[nodeIdx], origKey) {
-			// 	panic("matched node index contains different debug key")
-			// }
 			return nodeIdx
 		case common == len(label):
 			// 前缀匹配了，需要检查这个节点的子节点
@@ -182,9 +163,8 @@ func (r *CompactRadix[EP, NP, Lookup]) Set(key []uint8, value NP) (nodeIdx NP) {
 			suffixStart, suffixEnd := r.edgeGetIndex(label[common:])
 			// 这个节点将成为现有节点和即将插入节点的新的共同前缀节点
 			newPrefixNode := node[EP, NP]{
-				// hasValue:  false,
-				// firstByte: key[0],
-				start: prefixStart, end: prefixEnd,
+				start:          prefixStart,
+				end:            prefixEnd,
 				parentChildXOR: parentIdx ^ nodeIdx,
 				siblingXOR:     n.siblingXOR,
 				parentOrValue:  parentIdx,
@@ -210,7 +190,6 @@ func (r *CompactRadix[EP, NP, Lookup]) Set(key []uint8, value NP) (nodeIdx NP) {
 				r.nodes[brotherNodeIdx] = brotherNode
 			}
 
-			// n.firstByte = label[common]
 			oldFirstChild := n.parentChildXOR ^ parentIdx
 			n.start = suffixStart
 			n.end = suffixEnd
@@ -226,10 +205,6 @@ func (r *CompactRadix[EP, NP, Lookup]) Set(key []uint8, value NP) (nodeIdx NP) {
 			key = key[common:]
 			if len(key) == 0 {
 				panic(fmt.Errorf("key %v(%v) is a prefix of other key", string(origKey), origKey))
-				// newPrefixNode.hasValue = true
-				// newPrefixNode.value = value
-				// r.nodes[prefixNodeIdx] = newPrefixNode
-				// return prefixNodeIdx
 			}
 		}
 	}

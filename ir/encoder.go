@@ -14,79 +14,81 @@ func (e *StateEncoder) WriteType(t nbt.TagType) error {
 	return e.BedrockBlockPropsEncoder.WriteType(t)
 }
 
-var errInvalidPropType = errors.New("invalid prop value type, can only be byte/int/string")
 var errInvalidRootType = errors.New("root type must be compound")
 var errInvalidRootTag = errors.New("root tag must be empty")
 var errInvalidOperate = errors.New("invalid operate")
-var errInvalidByte = errors.New("byte can only be 0/1")
-var errInvalidInt = errors.New("int must be positive")
 
-// 0 WriteType-> 1 WriteTag (empty) -> 2
-// 2 if WriteType name(tag type=string) -> 3 WriteTag (name) -> 7 WriteString -> 2
-// 2 if WriteType states(tag type=compound) -> 4 WriteTag (states) -> 8
-// 2 if WriteEnd -> end
-// 8 if WriteType / WriteTag / 10 WriteString/WriteInt/WirteByte / 8
-// 8 if WriteEnd -> 2
+type blockEncState uint8
+
+const (
+	blockEncExpectRootType blockEncState = iota
+	blockEncExpectRootTag
+	blockEncExpectField
+	blockEncExpectNameTag
+	blockEncExpectStatesTag
+	blockEncExpectNameValue
+	blockEncInStates
+)
+
+// 状态机流程：
+//   - blockEncExpectRootType -> blockEncExpectRootTag (TagCompound)
+//   - blockEncExpectRootTag  -> blockEncExpectField ("")
+//   - blockEncExpectField    -> blockEncExpectNameTag (TagString) -> blockEncExpectNameValue ("name") -> WriteString -> blockEncExpectField
+//   - blockEncExpectField    -> blockEncExpectStatesTag (TagCompound) -> blockEncInStates ("states") -> propsEnc -> WriteEnd -> blockEncExpectField
+//   - blockEncExpectField    -> WriteEnd (结束并整理 states)
 
 func (e *BlockEncoder) WriteType(t nbt.TagType) error {
-	switch e.aux {
-	case 0:
+	switch e.state {
+	case blockEncExpectRootType:
 		if t != nbt.TagCompound {
 			return errInvalidRootType
 		}
-		e.aux = 1
+		e.state = blockEncExpectRootTag
 		return nil
-	case 2:
+	case blockEncExpectField:
 		switch t {
 		case nbt.TagString:
-			e.aux = 3
+			e.state = blockEncExpectNameTag
 			return nil
 		case nbt.TagCompound:
-			e.aux = 4
+			e.state = blockEncExpectStatesTag
 			return nil
 		default:
 			return errInvalidOperate
 		}
-	case 8:
+	case blockEncInStates:
 		return e.propsEnc.WriteType(t)
 	}
 	return errInvalidOperate
 }
 
 func (e *BlockEncoder) WriteTag(tag string) (err error) {
-	switch e.aux {
-	case 1:
+	switch e.state {
+	case blockEncExpectRootTag:
 		if tag != "" {
 			return errInvalidRootTag
 		}
-		e.aux = 2
+		e.state = blockEncExpectField
 		return nil
-	case 3:
+	case blockEncExpectNameTag:
 		if tag == "name" {
-			e.aux = 7
+			e.state = blockEncExpectNameValue
 			return nil
-		} else {
-			return errInvalidOperate
 		}
-	case 4:
+		return errInvalidOperate
+	case blockEncExpectStatesTag:
 		if tag == "states" {
-			e.aux = 8
+			e.state = blockEncInStates
 			e.propsEnc = encoder_bedrock_block_props.BedrockBlockPropsEncoder[*seq_io.SliceGrowWriter]{
 				W: seq_io.NewSliceGrowWriter(nil),
 			}
-			err = e.propsEnc.WriteType(nbt.TagCompound)
-			if err != nil {
+			if err = e.propsEnc.WriteType(nbt.TagCompound); err != nil {
 				return err
 			}
-			err = e.propsEnc.WriteTag("")
-			if err != nil {
-				return err
-			}
-			return nil
-		} else {
-			return errInvalidOperate
+			return e.propsEnc.WriteTag("")
 		}
-	case 8:
+		return errInvalidOperate
+	case blockEncInStates:
 		return e.propsEnc.WriteTag(tag)
 	}
 	return errInvalidOperate
@@ -101,14 +103,19 @@ func (e *BlockEncoder) WriteLen(len uint32) error {
 }
 
 func (e *BlockEncoder) WriteEnd() error {
-	switch e.aux {
-	case 2:
-		props := IRStates(e.propsEnc.W.Bytes()).Tidy()
-		e.block = (e.block + " " + string(props))
+	switch e.state {
+	case blockEncExpectField:
+		props := IRStates("[]")
+		if e.propsEnc.W != nil {
+			props = IRStates(e.propsEnc.W.Bytes()).Tidy()
+		}
+		e.block = e.block + " " + string(props)
 		return nil
-	case 8:
-		e.propsEnc.WriteEnd()
-		e.aux = 2
+	case blockEncInStates:
+		if err := e.propsEnc.WriteEnd(); err != nil {
+			return err
+		}
+		e.state = blockEncExpectField
 		return nil
 	}
 	return errInvalidOperate
@@ -123,12 +130,12 @@ func (e *BlockEncoder) WriteInt32(i int32) (err error) {
 }
 
 func (e *BlockEncoder) WriteString(v string) (err error) {
-	switch e.aux {
-	case 7:
-		e.aux = 2
+	switch e.state {
+	case blockEncExpectNameValue:
+		e.state = blockEncExpectField
 		e.block = v
 		return nil
-	case 8:
+	case blockEncInStates:
 		return e.propsEnc.WriteString(v)
 	default:
 		return errInvalidOperate

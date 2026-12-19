@@ -1,3 +1,6 @@
+// Package ir 定义方块的规范化文本中间表示（IRBlock 与 IRStates）、
+// 确定性网络哈希计算以及与 neomega-nbt 之间的编解码适配。
+// 本包独立于 blockconv 和 resourcegen。
 package ir
 
 import (
@@ -53,12 +56,11 @@ func (b IRBlock) NameSpace() string {
 // States 返回第一个空格后的 states 部分。
 // 如果 states 缺失，返回 []。
 func (b IRBlock) States() IRStates {
-	idxCol := strings.IndexByte(string(b), ' ')
-	if idxCol == -1 {
+	idxSp := strings.IndexByte(string(b), ' ')
+	if idxSp == -1 {
 		return "[]"
-	} else {
-		return IRStates(string(b)[idxCol+1:])
 	}
+	return IRStates(string(b)[idxSp+1:])
 }
 
 // IsTidy 判断方块文本是否已处于规范整洁形式：
@@ -318,7 +320,7 @@ func NewIRStateEncoder() *StateEncoder {
 
 // BlockEncoder 用于从解码事件增量构建 IRBlock。
 type BlockEncoder struct {
-	aux      uint8
+	state    blockEncState
 	propsEnc encoder_bedrock_block_props.BedrockBlockPropsEncoder[*seq_io.SliceGrowWriter]
 	block    string
 }

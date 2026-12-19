@@ -83,10 +83,12 @@ func (m StaticNumMap[K, V]) Get(k K) (v V, ok bool) {
 	return zero, false
 }
 
-func (m StaticNumMap[K, V]) Dump() []uint8 {
-	const headerSize = 8
-	const staticMagic = "SNM1"
+const (
+	staticNumMapMagic      = "SNM1"
+	staticNumMapHeaderSize = 8
+)
 
+func (m StaticNumMap[K, V]) Dump() []uint8 {
 	keySize := int(unsafe.Sizeof(*new(K)))
 	valSize := int(unsafe.Sizeof(*new(V)))
 	keyAlign := int(unsafe.Alignof(*new(K)))
@@ -100,7 +102,7 @@ func (m StaticNumMap[K, V]) Dump() []uint8 {
 	keysBytesLen := count * keySize
 	valsBytesLen := count * valSize
 
-	total := headerSize + 4
+	total := staticNumMapHeaderSize + 4
 	total += (keyAlign - (total % keyAlign)) % keyAlign
 	keysOffset := total
 	total += keysBytesLen
@@ -109,7 +111,7 @@ func (m StaticNumMap[K, V]) Dump() []uint8 {
 	total += valsBytesLen
 
 	out := make([]byte, total)
-	copy(out[:4], []byte(staticMagic))
+	copy(out[:4], []byte(staticNumMapMagic))
 	binary.LittleEndian.PutUint32(out[4:8], uint32(count))
 	out[8] = byte(keySize)
 	out[9] = byte(valSize)
@@ -127,13 +129,10 @@ func (m StaticNumMap[K, V]) Dump() []uint8 {
 }
 
 func LoadStaticNumMap[K ~uint8 | ~uint16 | ~uint32, V any](data []uint8) StaticNumMap[K, V] {
-	const headerSize = 8
-	const staticMagic = "SNM1"
-
 	if len(data) < 12 {
 		panic("invalid static map dump: too short")
 	}
-	if string(data[:4]) != staticMagic {
+	if string(data[:4]) != staticNumMapMagic {
 		panic("invalid static map dump: bad magic")
 	}
 
@@ -161,7 +160,7 @@ func LoadStaticNumMap[K ~uint8 | ~uint16 | ~uint32, V any](data []uint8) StaticN
 	keysBytesLen := count * keySize
 	valsBytesLen := count * valSize
 
-	off := headerSize + 4
+	off := staticNumMapHeaderSize + 4
 	off += (keyAlign - (off % keyAlign)) % keyAlign
 	keysOffset := off
 	off += keysBytesLen

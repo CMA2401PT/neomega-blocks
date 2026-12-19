@@ -1,4 +1,3 @@
-// Package blockconv 使用调用方选择的方块表查询状态和升级旧方块。同一进程可同时打开多个版本。
 package blockconv
 
 import (

@@ -33,7 +33,6 @@ type BlockNameStorage[EP ~uint8 | ~uint16 | ~uint32] struct {
 	BlocksByIdx map[uint16]*compact_radix.CompactRadix[EP, uint16, *compact_radix.ByteEdgeLookup[EP]]
 	// 用于将 BlockHash 转换为 RebuildIdx
 	NumLookup *num_lookup.TwoLayerNumMap[BlockHash, RebuildIdx]
-	// debugNumLookup map[BlockHash]RebuildIdx
 }
 
 func NewBlockNameStorage[EP ~uint8 | ~uint16 | ~uint32]() *BlockNameStorage[EP] {
@@ -43,7 +42,6 @@ func NewBlockNameStorage[EP ~uint8 | ~uint16 | ~uint32]() *BlockNameStorage[EP] 
 		Blocks:      map[string]blockSet[EP]{},
 		BlocksByIdx: map[uint16]*compact_radix.CompactRadix[EP, uint16, *compact_radix.ByteEdgeLookup[EP]]{},
 		NumLookup:   num_lookup.NewTwoLayerNumMap[BlockHash, RebuildIdx](),
-		// debugNumLookup: make(map[BlockHash]RebuildIdx),
 	}
 }
 
@@ -66,7 +64,6 @@ func (s *BlockNameStorage[EP]) SetWithSpecificHash(blk ir.IRBlock, hash BlockHas
 	stateIdx := set.CompactRadix.Set([]uint8(states), 0)
 	rebuildIdx := RebuildIdx(uint32(set.idx)<<16) | RebuildIdx(stateIdx)
 	s.NumLookup.Set(hash, rebuildIdx)
-	// s.debugNumLookup[BlockHash(blk.Hash())] = rebuildIdx
 }
 
 func (s *BlockNameStorage[EP]) Set(blk ir.IRBlock) {
@@ -108,9 +105,6 @@ func (s *BlockNameStorage[EP]) Get(hash BlockHash) (value ir.IRBlock, found bool
 	if !ok {
 		return "", false
 	}
-	// if expect, ok := s.debugNumLookup[hash]; ok && expect != rebuildIdx {
-	// 	panic("not equal")
-	// }
 	name, ok := s.blockNameByIdx(rebuildIdx.BlockNameIdx())
 	if !ok {
 		return "", false
@@ -138,7 +132,6 @@ func (s *BlockNameStorage[EP]) Dump() []uint8 {
 	for name, set := range s.Blocks {
 		namesByIdx[set.idx] = name
 		nodesByIdx[set.idx] = set.DumpNodes()
-		// fmt.Println(name, len(nodesByIdx[set.idx]))
 	}
 	if len(namesByIdx) > int(^uint16(0)) {
 		panic("block name count overflow")
